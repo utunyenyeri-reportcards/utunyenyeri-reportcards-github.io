@@ -395,7 +395,7 @@ body.locked{overflow:hidden}
 .asg{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:6px 0;border-top:1px dashed var(--line)}
 label.chk{display:inline-flex;gap:6px;align-items:center;font-weight:600;font-size:13px}
 nav#tabs button[data-tab="users"]{--c:#00a1de}
-.subp{border-left:4px solid #16a06a}.subl{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.subchip{padding:3px 10px;border-radius:99px;background:#eef1f5;color:#445;font-size:.85rem}.subchip.ok{background:#dff5e8;color:#0b6b3f;font-weight:600}
+.subp{border-left:4px solid #16a06a}.subl{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.subchip{padding:3px 10px;border-radius:99px;background:#eef1f5;color:#445;font-size:.85rem}.subchip.ok{background:#dff5e8;color:#0b6b3f;font-weight:600}.subchip.pending{border:1px dashed #d5a63b;color:#79540b}.save-marks-btn{background:linear-gradient(100deg,#16865a,#20ad78);border-color:#16865a;font-weight:800;box-shadow:0 4px 12px rgba(22,134,90,.18)}.save-marks-btn:disabled{opacity:.65;cursor:wait}
 @media print{#auth,#acct{display:none!important}}
 
 
@@ -502,13 +502,90 @@ body.hbar-on main{padding-bottom:64px}
 .mark-cell .mk-more{padding:2px 5px;min-width:22px;line-height:1.2;font-size:16px;border:0;background:transparent;color:#64748b;box-shadow:none}
 .mark-cell .mk-more:hover{background:#e8eef7;color:#1d4ed8}
 .mark-cell .mk-status{display:block;font-size:9px;line-height:1.1;font-weight:700;color:#9a3412;white-space:nowrap}
+
+/* Welcome landing page, dark theme and explicit save confirmation */
+body.app-hidden header.top,body.app-hidden #view,body.app-hidden main{display:none!important}
+.welcome-page{position:relative;min-height:100vh;overflow:hidden;color:#f7fbff;background:radial-gradient(ellipse at 78% 18%,rgba(29,143,225,.35),transparent 36%),radial-gradient(ellipse at 12% 85%,rgba(22,160,106,.22),transparent 34%),linear-gradient(135deg,#081a32 0%,#102f57 52%,#123d70 100%);isolation:isolate}
+.welcome-page:before,.welcome-page:after{content:"";position:absolute;border:1px solid rgba(255,255,255,.1);border-radius:50%;pointer-events:none;z-index:-1}
+.welcome-page:before{width:620px;height:620px;right:-190px;top:110px;box-shadow:0 0 0 42px rgba(255,255,255,.018),0 0 0 90px rgba(255,255,255,.015);animation:welcome-orbit 24s linear infinite}
+.welcome-page:after{width:360px;height:360px;left:-170px;bottom:-110px;box-shadow:0 0 0 34px rgba(255,255,255,.025),0 0 0 72px rgba(255,255,255,.018)}
+.welcome-nav{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:24px clamp(20px,5vw,76px);border-bottom:1px solid rgba(255,255,255,.12)}
+.welcome-brand{display:flex;align-items:center;gap:11px;font:700 14px "Nunito",sans-serif;letter-spacing:.13em;color:#d8eaff}
+.welcome-brand b{color:#fff}.welcome-mark{display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:linear-gradient(135deg,#1d8fe1,#16a06a);color:#fff;font-size:23px;box-shadow:0 8px 24px rgba(29,143,225,.35)}
+.welcome-actions{display:flex;align-items:center;gap:10px}.welcome-actions button,.theme-toggle-app{border-radius:999px;padding:10px 17px;font-weight:800}
+.welcome-theme{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.2);color:#e9f4ff}
+.welcome-login{background:transparent;border:1px solid rgba(255,255,255,.48);color:#fff}
+.welcome-enter{display:none;background:#fad201;border-color:#fad201;color:#2f2a12}
+.welcome-hero{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:clamp(64px,10vh,110px) 24px 44px;animation:welcome-rise .8s cubic-bezier(.2,.75,.25,1) both}
+.welcome-kicker{display:flex;align-items:center;gap:10px;color:#a9d5ff;font-size:12px;font-weight:900;letter-spacing:.19em}.welcome-kicker span{width:28px;height:2px;background:#fad201;border-radius:2px}
+.welcome-hero h1{margin:20px 0 14px;font:600 clamp(42px,7vw,76px)/1.05 "Fredoka","Nunito",sans-serif;letter-spacing:-.025em;color:#fff}
+.welcome-hero h1 em{font-style:normal;background:linear-gradient(95deg,#8bd2ff,#ffe58a 55%,#a5f0c6);background-clip:text;-webkit-background-clip:text;color:transparent}
+.welcome-lead{max-width:620px;margin:0;color:#c8d9ee;font-size:clamp(16px,2vw,19px);line-height:1.7}
+.welcome-hero-actions{display:flex;align-items:center;flex-wrap:wrap;gap:20px;margin-top:30px}
+.welcome-primary{border:0;border-radius:999px;padding:14px 23px;background:linear-gradient(100deg,#1d8fe1,#16a06a);box-shadow:0 12px 30px rgba(10,133,190,.3);font-weight:900;transition:transform .2s,box-shadow .2s}
+.welcome-primary:hover{transform:translateY(-3px);box-shadow:0 16px 34px rgba(10,133,190,.4)}.welcome-secure{color:#b9d3ed;font-size:13px}
+.welcome-feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;max-width:850px;margin-top:clamp(48px,8vh,82px)}
+.welcome-feature{display:grid;grid-template-columns:42px 1fr;column-gap:12px;align-items:center;padding:17px 18px;border:1px solid rgba(255,255,255,.14);border-radius:17px;background:rgba(255,255,255,.07);backdrop-filter:blur(12px);box-shadow:0 12px 32px rgba(0,0,0,.12);transition:transform .25s,border-color .25s,background .25s}
+.welcome-feature:hover{transform:translateY(-5px);border-color:rgba(139,210,255,.55);background:rgba(255,255,255,.11)}
+.welcome-feature>span{grid-row:span 2;display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:rgba(29,143,225,.2);color:#ffe58a;font-size:23px}
+.welcome-feature b{font-size:14px;color:#fff}.welcome-feature small{font-size:12px;color:#b9cde3;line-height:1.4}
+.welcome-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:20px clamp(20px,5vw,76px);border-top:1px solid rgba(255,255,255,.1);color:#a9c3df;font-size:12px}
+.welcome-stars{position:absolute;inset:0;pointer-events:none;overflow:hidden}.welcome-stars:before,.welcome-stars:after{content:"✦   ·      ✧       ·   ✦      ·        ✧";position:absolute;left:5%;top:22%;width:90%;color:rgba(255,255,255,.32);font-size:20px;letter-spacing:3.7vw;white-space:nowrap;animation:welcome-twinkle 5s ease-in-out infinite alternate}
+.welcome-stars:after{top:68%;left:13%;opacity:.5;animation-delay:-2.5s}
+@keyframes welcome-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+@keyframes welcome-orbit{to{transform:rotate(360deg)}}@keyframes welcome-twinkle{from{opacity:.18;transform:translateY(0)}to{opacity:.7;transform:translateY(-12px)}}
+@media(max-width:650px){.welcome-nav{padding:16px;align-items:flex-start}.welcome-brand{font-size:11px}.welcome-actions{gap:6px}.welcome-actions button{padding:8px 11px;font-size:12px}.welcome-theme span{display:none}.welcome-hero{padding:65px 22px 36px}.welcome-feature-grid{grid-template-columns:1fr;gap:9px;margin-top:42px}.welcome-feature{padding:13px 15px}.welcome-footer{font-size:11px}}
+.theme-toggle-app{background:rgba(255,255,255,.12)!important;border:1px solid rgba(255,255,255,.28)!important;color:#fff!important;padding:6px 11px!important;font-size:12px}
+body.dark-theme{--ink:#e8eef8;--muted:#a7b5cb;--line:#34445d;--bg:#0c1524;--accent:#55aaff;--accent2:#1b2d45;--bad:#ff8585;--ok:#72d9a4;--warn:#473b20;background:#0c1524;color:var(--ink)}
+@media screen{
+ body.dark-theme{background:radial-gradient(900px 420px at 95% -5%,#193654 0,transparent 60%),radial-gradient(800px 380px at -5% 8%,#342d1d 0,transparent 55%),#0c1524}
+ body.dark-theme .panel,body.dark-theme .dlg,body.dark-theme .ucard{background:#142238;color:var(--ink);border-color:var(--line)}
+ body.dark-theme .panel h2,body.dark-theme .bars .bl{color:#e8eef8}
+ body.dark-theme select,body.dark-theme input:not(.mk),body.dark-theme textarea{background:#0e1a2b;color:#e8eef8;border-color:#40516b}
+ body.dark-theme th{background:#203650;color:#e8eef8}body.dark-theme td{border-color:#34445d}
+ body.dark-theme .stat,body.dark-theme .subchip{background:#203650;color:#dbe8f8}
+ body.dark-theme .subchip.ok{background:#174a38;color:#baf0d4}
+ body.dark-theme button.ghost{background:#1b2d45;color:#cce5ff;border-color:#49617e}
+ body.dark-theme .logoprompt,body.dark-theme #banner .b{background:#473b20;color:#ffe5a0;border-color:#6a592d}
+ body.dark-theme .auth-card{background:#142238;color:#e8eef8}body.dark-theme .auth-card h1{color:#e8eef8}
+ body.dark-theme .auth-card input{background:#0e1a2b;color:#e8eef8;border-color:#40516b}
+ body.dark-theme .bars .bt{background:#263b56}
+}
+@media(prefers-reduced-motion:reduce){.welcome-page:before,.welcome-stars:before,.welcome-stars:after,.welcome-hero,.welcome-feature{animation:none!important;transition:none!important}}
+
 </style>
 <script id="cloud-config" type="application/json">{"url":"https://jlktazcoqmoboservzxb.supabase.co","key":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impsa3RhemNvcW1vYm9zZXJ2enhiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQxODg4NDksImV4cCI6MjEwOTc2NDg0OX0.umWwGm50vMre8Y1mvsvINOUTlQoc4yvOcSHLglepSFA"}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" async onerror="window.__sbFail=1"></script>
 </head>
-<body>
+<body class="app-hidden">
 <div id="printStamp" aria-hidden="true"></div><div id="printStamp2" aria-hidden="true"></div>
 <div id="hbar" class="noprint" hidden><button type="button" data-hb="-1" aria-label="Scroll left">◀</button><input type="range" id="hrange" min="0" max="1000" value="0" aria-label="Slide the table left or right"><button type="button" data-hb="1" aria-label="Scroll right">▶</button></div>
+<section id="welcomePage" class="welcome-page noprint" aria-label="Welcome">
+ <div class="welcome-stars" aria-hidden="true"></div>
+ <header class="welcome-nav">
+  <div class="welcome-brand"><span class="welcome-mark">✦</span><span>UTUNYENYERI <b>EDUMANAGER</b></span></div>
+  <div class="welcome-actions">
+   <button class="welcome-theme" type="button" data-theme-toggle aria-label="Toggle dark mode">☾ <span>Dark mode</span></button>
+   <button class="welcome-login" type="button" data-welcome-login>Login <span aria-hidden="true">↗</span></button>
+   <button class="welcome-enter" type="button" data-welcome-enter>Open workspace <span aria-hidden="true">→</span></button>
+  </div>
+ </header>
+ <div class="welcome-hero">
+  <div class="welcome-kicker"><span></span> SCHOOL MANAGEMENT · MADE SIMPLE</div>
+  <h1>Welcome to <em>Utunyenyeri</em><br>EduManager</h1>
+  <p class="welcome-lead">A smarter, clearer way to manage learners, enter marks and prepare school reports.</p>
+  <div class="welcome-hero-actions">
+   <button type="button" class="welcome-primary" data-welcome-login>Sign in to continue <span aria-hidden="true">→</span></button>
+   <span class="welcome-secure">✦ Secure access for your school team</span>
+  </div>
+  <div class="welcome-feature-grid">
+   <div class="welcome-feature"><span>✎</span><b>Enter marks</b><small>Record assessments with confidence</small></div>
+   <div class="welcome-feature"><span>◈</span><b>Track progress</b><small>Understand class performance</small></div>
+   <div class="welcome-feature"><span>▤</span><b>Prepare reports</b><small>Create clear learner report cards</small></div>
+  </div>
+ </div>
+ <div class="welcome-footer"><span>Discipline &amp; Hard Work for Excellence</span><span>Centre Scolaire Utunyenyeri</span></div>
+</section>
 <header class="top noprint">
  <div class="ribbon"></div>
  <div class="hwrap">
@@ -524,7 +601,7 @@ body.hbar-on main{padding-bottom:64px}
     <button class="ghost danger" data-act="deleteYear" title="Delete this academic year and everything in it"><span class="lg">🗑 Delete year</span><span class="sm">🗑 Delete</span></button>
     <label>Term <select id="selTerm"><option value="1">Term 1</option><option value="2">Term 2</option><option value="3">Term 3</option></select></label>
     <label>Class <select id="selClass"></select></label>
-    <span id="saveStatus"></span><span id="acct"></span>
+    <button class="theme-toggle-app" type="button" data-theme-toggle aria-label="Toggle dark mode" title="Toggle dark mode">☾ Dark mode</button><span id="saveStatus"></span><span id="acct"></span>
    </div>
   </div>
   <div id="banner"></div>
@@ -823,9 +900,9 @@ function viewMarks() {
   return submitPanel(cls, vs, term, studs, part) + arrangePanel(cls) + `<div class="panel"><h2>Enter marks – ${esc(cls.name)}, Term ${term}, ${esc(DB.current.year)}</h2>${mine}
   <div class="row"><label>Assessment you are entering&nbsp;<select id="selPart" data-f="part">${opt('mid')}${opt('cat')}${opt('exam')}</select></label>
   <span class="muted"><b>Learner order:</b> follows Classes &amp; learners automatically</span><button class="ghost" data-act="arrOpen" title="Put the learners in the order you want">↕ Arrange order…</button>${findBox()}
-  <button class="ghost" data-act="pasteMarks">Paste marks from spreadsheet</button>
+  <button class="ghost" data-act="pasteMarks">Paste marks from spreadsheet</button><button class="save-marks-btn" data-act="manualSave" type="button">✓ Save marks</button>
   <button class="b-pdf" data-act="pdfMarks" title="Quotation sheet of the marks shown here">⬇ Marks sheet (PDF)</button><button class="b-xls" data-act="xlsxMarks" title="Quotation sheet of the marks shown here">⬇ Marks sheet (Excel)</button>
-  <span class="muted">Type a mark and press Enter (moves down) or Tab (moves right). Leave blank if the child has no mark yet; type 0 for a real zero. Use ⋯ to record “Missed” or “Sent to other school” without entering zero. Marks above the maximum are refused. Everything saves automatically. <b>To enter many at once:</b> copy a block of marks in Excel, click the first cell here and press Ctrl+V, or use “Paste marks from spreadsheet”.</span></div>
+  <span class="muted">Type a mark and press Enter (moves down) or Tab (moves right). Leave blank if the child has no mark yet; type 0 for a real zero. Use ⋯ to record “Missed” or “Sent to other school” without entering zero. Marks above the maximum are refused. Changes also save automatically; press <b>Save marks</b> to confirm they are safely stored. <b>To enter many at once:</b> copy a block of marks in Excel, click the first cell here and press Ctrl+V, or use “Paste marks from spreadsheet”.</span></div>
   <div class="tablewrap"><table class="mktab"><thead><tr><th>#</th><th class="l">Learner</th>${subjHeaderCells(vs, part, term)}<th>Total</th><th>%</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
 }
 /* ---------- submitting marks (teacher) ---------- */
@@ -852,12 +929,14 @@ function submitPanel(cls, vs, term, studs, part) {
   const act = vs.filter(s => usedIn(s, term, part)), pend = act.filter(s => !subFind(cls.id, s.id, term, part));
   const chips = vs.map(s => {
     const x = subFind(cls.id, s.id, term, part), others = PARTS.map(k => sh[k] + ' ' + (subFind(cls.id, s.id, term, k) ? '✔' : '–')).join(' · ');
-    return `<span class="subchip${x ? ' ok' : ''}" title="${x ? esc(PL + ' submitted ' + when(x)) : ''}">${x ? '✔ ' : ''}${esc(s.name)}: ${esc(others)}</span>`; }).join('');
+    const pendingTag = usedIn(s, term, part) && !x ? ' · PENDING' : '';
+    return `<span class="subchip${x ? ' ok' : ' pending'}" title="${x ? esc(PL + ' submitted ' + when(x)) : 'Not submitted yet'}">${x ? '✔ ' : '⏳ '}${esc(s.name)}: ${esc(others)}${pendingTag}</span>`; }).join('');
+  const missing = missingMarks(act.filter(s => !subFind(cls.id, s.id, term, part)), studs, term, part);
   const anyLocked = act.some(s => subFind(cls.id, s.id, term, part));
   const byAdmin = act.some(s => { const x = subFind(cls.id, s.id, term, part); return x && x.submitted_by !== CLOUD.user.id; });
   const lockNote = anyLocked ? `<p class="muted">🔒 ${byAdmin ? 'Some of these marks were locked by the administrator. ' : ''}Locked marks cannot be changed. To change them, ask the administrator for permission (the administrator can unlock them).</p>` : '';
   const btn = !act.length ? `<p class="muted">${esc(PL)} is not used for your subjects in Term ${term}.</p>`
-    : pend.length ? `<div class="row"><button data-act="submitMarks">✔ Submit the ${esc(PL)} for Term ${term}${pend.length < act.length ? ' (' + pend.length + ' remaining subject' + (pend.length === 1 ? '' : 's') + ')' : ''}</button><span class="muted">Choose the assessment below (CAT, Midterm or Exam) and press Submit when its marks are complete and correct. After you submit, you cannot enter or change them again unless the administrator gives you permission.</span></div>`
+    : pend.length ? `<div class="row"><button data-act="submitMarks" ${missing ? 'disabled title="Complete every mark or record an absence/transfer first"' : ''}>✔ Submit the ${esc(PL)} for Term ${term}${pend.length < act.length ? ' (' + pend.length + ' remaining subject' + (pend.length === 1 ? '' : 's') + ')' : ''}</button><span class="muted">${missing ? '⏳ PENDING: ' + missing + ' mark field' + (missing === 1 ? ' is' : 's are') + ' empty. Complete each field or mark the learner as Missed / Sent to other school before submitting. ' : ''}After you submit, you cannot enter or change them again unless the administrator gives you permission.</span></div>`
     : `<p><b>${byAdmin ? '🔒 The ' + esc(PL) + ' marks for ' + esc(cls.name) + ', Term ' + term + ' are locked.' : '✔ Your ' + esc(PL) + ' marks for ' + esc(cls.name) + ', Term ' + term + ' are submitted.'}</b> <span class="muted">Choose another assessment below.</span></p>`;
   return `<div class="panel subp"><h3 style="margin-top:0">Submit your marks – ${esc(cls.name)}, Term ${term} · ${esc(PL)}</h3><div class="subl">${chips}</div>${btn}${lockNote}</div>`;
 }
@@ -866,10 +945,13 @@ async function submitMarks() {
   const term = DB.current.term, part = ui.part, PL = PART_LABEL[part];
   const pend = visSubjects(cls).filter(s => usedIn(s, term, part) && !subFind(cls.id, s.id, term, part)); if (!pend.length) return;
   const miss = missingMarks(pend, studentsOf(cls.id), term, part);
+  if (miss) {
+    await say('Submission blocked. ' + miss + ' mark field' + (miss === 1 ? ' is' : 's are') + ' still empty. Enter a mark (including 0 for a real zero), or use the status button to record “Missed” or “Sent to other school”. Unsubmitted marks remain PENDING.');
+    render(); return;
+  }
   const names = pend.map(s => s.name).join(', ');
   let msg = 'Submit the ' + PL + ' for ' + cls.name + ', Term ' + term + '?\n\nSubjects: ' + names + '.';
-  if (miss) msg += '\n\n⚠ ' + miss + ' ' + PL + ' mark' + (miss === 1 ? ' is' : 's are') + ' still empty. If you submit now, you will not be able to fill ' + (miss === 1 ? 'it' : 'them') + ' in later.';
-  msg += '\n\nAfter submitting, you cannot enter or change these ' + PL + ' marks unless the administrator gives you permission. Your other assessments stay open.';
+  msg += '\n\nAll learner mark fields are complete. After submitting, you cannot enter or change these ' + PL + ' marks unless the administrator gives you permission. Your other assessments stay open.';
   if (!await ask(msg, { ok: 'Yes, submit', cancel: 'Not yet', danger: false })) return;
   clearTimeout(CLOUD.timer);
   for (let i = 0; i < 100 && CLOUD.busy; i++) await new Promise(r => setTimeout(r, 100));
@@ -2098,6 +2180,7 @@ document.addEventListener('click', async e => {
   if (t) { e.preventDefault(); ui.tab = t.dataset.tab; render(); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act, id = b.dataset.id, y = Y();
+  if (act === 'manualSave') { await manualSaveMarks(); return; }
   if (await cloudAct(act, b)) return;
   switch (act) {
     case 'newYear': await newYear(); break;
@@ -2702,6 +2785,30 @@ async function cloudPush() {
     clearTimeout(CLOUD.timer); CLOUD.timer = setTimeout(cloudPush, 8000);
   } finally { CLOUD.busy = false; }
 }
+async function manualSaveMarks() {
+  const btn = document.querySelector('[data-act="manualSave"]');
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  try {
+    if (!CLOUD.on) {
+      save();
+      if (!ui.storageOk) throw new Error('This browser did not confirm local storage. Do not close the page; check browser storage settings.');
+    } else {
+      if (!CLOUD.ready) throw new Error('The online database is not ready yet. Please wait and try again.');
+      clearTimeout(CLOUD.timer);
+      for (let i = 0; i < 300 && CLOUD.busy; i++) await new Promise(r => setTimeout(r, 100));
+      if (CLOUD.busy) throw new Error('The database is still busy. Please try again in a moment.');
+      await cloudPush();
+      for (let i = 0; i < 300 && CLOUD.busy; i++) await new Promise(r => setTimeout(r, 100));
+      if (CLOUD.err || CLOUD.dirty || CLOUD.busy) throw new Error(CLOUD.err || 'The latest changes are still waiting to sync. Please try again.');
+    }
+    await say('Marks have been saved successfully. ✓');
+  } catch (err) {
+    await say('The marks could not be confirmed as saved. ' + friendly(err));
+  } finally {
+    const b = document.querySelector('[data-act="manualSave"]');
+    if (b) { b.disabled = false; b.textContent = '✓ Save marks'; }
+  }
+}
 async function cloudRenameYear(old, name) {
   // first send everything that is still waiting, so nothing is lost; then rename the year row (the classes follow it automatically)
   clearTimeout(CLOUD.timer);
@@ -2724,6 +2831,59 @@ function cloudSave() {
   clearTimeout(CLOUD.timer); CLOUD.timer = setTimeout(cloudPush, 700);
 }
 window.addEventListener('beforeunload', e => { if (CLOUD.on && (CLOUD.dirty || CLOUD.busy)) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------- welcome page and appearance ---------- */
+function applyTheme() {
+  let dark = false;
+  try { dark = localStorage.getItem('rcm_dark_mode') === '1'; } catch (e) {}
+  document.body.classList.toggle('dark-theme', dark);
+  document.querySelectorAll('[data-theme-toggle]').forEach(b => {
+    const label = dark ? '☀ Light mode' : '☾ Dark mode';
+    if (b.classList.contains('theme-toggle-app')) b.textContent = label;
+    else b.innerHTML = (dark ? '☀' : '☾') + ' <span>' + (dark ? 'Light mode' : 'Dark mode') + '</span>';
+    b.setAttribute('aria-pressed', dark ? 'true' : 'false');
+  });
+}
+function toggleTheme() {
+  const dark = !document.body.classList.contains('dark-theme');
+  document.body.classList.toggle('dark-theme', dark);
+  try { localStorage.setItem('rcm_dark_mode', dark ? '1' : '0'); } catch (e) {}
+  applyTheme();
+}
+function showWelcomePage() {
+  document.body.classList.add('app-hidden');
+  const w = $('welcomePage'); if (w) w.hidden = false;
+  const login = w && w.querySelector('.welcome-login');
+  const primary = w && w.querySelector('.welcome-primary');
+  const enter = w && w.querySelector('.welcome-enter');
+  if (login) login.style.display = CLOUD.on ? '' : 'none';
+  if (primary) primary.style.display = CLOUD.on ? '' : 'none';
+  if (enter) enter.style.display = CLOUD.on ? 'none' : '';
+  applyTheme();
+}
+function enterWorkspace() {
+  // A Supabase-connected copy must always pass through Supabase authentication.
+  // Never expose the local-only workspace as a way around online sign-in.
+  if (CLOUD.on) {
+    if (CLOUD.sb) authShow('login');
+    else authShow('loading', 'Connecting to Supabase… Please wait.');
+    return;
+  }
+  const w = $('welcomePage'); if (w) w.hidden = true;
+  document.body.classList.remove('app-hidden');
+  ui.tab = Y().classes.length ? 'marks' : 'classes';
+  render();
+  save();
+}
+document.addEventListener('click', e => {
+  const theme = e.target.closest && e.target.closest('[data-theme-toggle]');
+  if (theme) { e.preventDefault(); toggleTheme(); return; }
+  const login = e.target.closest && e.target.closest('[data-welcome-login]');
+  if (login) { e.preventDefault(); if (CLOUD.on) { if (CLOUD.sb) authShow('login'); else authShow('loading', 'Connecting to Supabase… Please wait.'); } else enterWorkspace(); return; }
+  const enter = e.target.closest && e.target.closest('[data-welcome-enter]');
+  if (enter) { e.preventDefault(); enterWorkspace(); }
+});
+applyTheme();
 
 /* ---------- login screens ---------- */
 function authFitWelcome() {
@@ -2818,7 +2978,7 @@ async function cloudSignOut() {
   try { if (CLOUD.user) sessionStorage.removeItem('rcm_greet_' + CLOUD.user.id); } catch (e) {}
   CLOUD.user = null; CLOUD.profile = null; CLOUD.ready = false; CLOUD.dirty = false; CLOUD.assign = []; CLOUD.allAssign = []; CLOUD.subs = []; CLOUD.profiles = []; CLOUD.last = new Map();
   DB = defaults(); DB.years[String(new Date().getFullYear())] = { classes: [], students: [], marks: {}, comments: {} }; DB.current.year = Object.keys(DB.years)[0];
-  $('view').innerHTML = ''; $('acct').innerHTML = ''; authShow('login');
+  $('view').innerHTML = ''; $('acct').innerHTML = ''; showWelcomePage();
 }
 /* message shown to a teacher each time he/she signs in (once per sign-in, not on every page refresh) */
 function greetTeacher() {
@@ -2836,7 +2996,7 @@ async function afterLogin(user) {
     CLOUD.profile = r.data; CLOUD.ready = false;
     if (!r.data.active) { authShow('pending'); return; }
     await cloudLoad(true);
-    authHide(); ui.tab = isAdmin() ? (Y().classes.length ? 'marks' : 'classes') : 'marks'; render(); setStatus(CLOUD.dirty ? 'pending' : 'saved');
+    authHide(); const wp = $('welcomePage'); if (wp) wp.hidden = true; document.body.classList.remove('app-hidden'); ui.tab = isAdmin() ? (Y().classes.length ? 'marks' : 'classes') : 'marks'; render(); setStatus(CLOUD.dirty ? 'pending' : 'saved');
     greetTeacher();
   } catch (e) { authShow('error', friendly(e)); }
 }
@@ -2849,7 +3009,7 @@ async function cloudBoot() {
   CLOUD.sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') setTimeout(() => authShow('recovery'), 0); });
   try {
     const s = await CLOUD.sb.auth.getSession();
-    if (s.data && s.data.session && !/type=recovery/.test(location.hash)) await afterLogin(s.data.session.user); else if (!/type=recovery/.test(location.hash)) authShow('login');
+    if (s.data && s.data.session && !/type=recovery/.test(location.hash)) await afterLogin(s.data.session.user); else if (!/type=recovery/.test(location.hash)) showWelcomePage();
   } catch (e) { authShow('error', friendly(e)); }
   setInterval(() => { if (CLOUD.ready && !CLOUD.dirty && !CLOUD.busy && !document.hidden && !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) && !$('auth') && !document.querySelector('.dlg')) cloudReload(false); }, 20000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && CLOUD.ready && !CLOUD.dirty && !CLOUD.busy && !$('auth')) cloudReload(false); });
@@ -2965,11 +3125,9 @@ function cloudPanel() {
 if (CLOUD.on) {
   // the online library loads asynchronously; wait for it (or its failure) before connecting
   const waitLib = () => { if (window.supabase || window.__sbFail || Date.now() - CLOUD.t0 > 15000) cloudBoot(); else setTimeout(waitLib, 80); };
-  CLOUD.t0 = Date.now(); authShow('loading', 'Connecting…'); waitLib();
+  CLOUD.t0 = Date.now(); showWelcomePage(); waitLib();
 } else {
-  ui.tab = Y().classes.length ? 'marks' : 'classes';
-  render();
-  save();
+  showWelcomePage();
 }
 </script>
 <script>try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}catch(e){}</script>
