@@ -987,6 +987,77 @@ body.dark-theme #view[data-screen="dashboard"] .dash-pill.draft{background:#2036
 .notif-list{display:grid;gap:10px}.notif-item{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:14px}.notif-item.unread{border-left:4px solid #2678d8}.notif-meta{font-size:12px;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}.notif-form{display:grid;gap:10px}.notif-form input,.notif-form textarea,.notif-form select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}.notif-form textarea{min-height:110px;resize:vertical}.notif-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 body.dark-theme .notif-item{background:#142238;border-color:#34445d;color:#e8eef8}body.dark-theme .notif-form input,body.dark-theme .notif-form textarea,body.dark-theme .notif-form select{background:#0e1a2b;color:#f4f7fc;border-color:#526782;color-scheme:dark}
 
+
+/* ===== Navigation layout repair: desktop and mobile ===== */
+@media screen {
+  nav#tabs{
+    display:flex;
+    flex-wrap:nowrap;
+    align-items:stretch;
+    gap:6px;
+    width:100%;
+    min-width:0;
+    overflow-x:auto;
+    overflow-y:hidden;
+    padding:5px 2px 0;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(255,255,255,.35) transparent;
+    -webkit-overflow-scrolling:touch;
+  }
+  nav#tabs button{
+    flex:0 0 auto;
+    min-width:max-content;
+    min-height:44px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    white-space:nowrap;
+    padding:9px 13px 8px;
+    border-radius:11px 11px 0 0;
+    font-size:13px;
+    line-height:1.15;
+  }
+  nav#tabs button .ic{flex:none}
+  nav#tabs button[data-tab="notifications"]{position:relative}
+  nav#tabs button .notif-badge{flex:none;margin-left:1px}
+}
+@media screen and (max-width:760px){
+  .hwrap{padding-left:10px;padding-right:10px}
+  nav#tabs{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:7px;
+    overflow:visible;
+    padding:9px 0 10px;
+    margin-top:8px;
+    scrollbar-width:none;
+  }
+  nav#tabs button{
+    box-sizing:border-box;
+    width:100%;
+    min-width:0;
+    min-height:48px;
+    padding:9px 8px;
+    border:1px solid rgba(255,255,255,.16);
+    border-bottom:3px solid var(--c);
+    border-radius:10px;
+    justify-content:flex-start;
+    gap:7px;
+    white-space:normal;
+    text-align:left;
+    font-size:12px;
+    line-height:1.2;
+    overflow-wrap:anywhere;
+  }
+  nav#tabs button .ic{font-size:16px}
+  nav#tabs button.on{background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.12)}
+  nav#tabs button .notif-badge{margin-left:auto}
+}
+@media screen and (max-width:360px){
+  nav#tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  nav#tabs button{font-size:11px;padding:8px 6px;gap:5px}
+}
+
 </style>
 <script id="cloud-config" type="application/json">{"url":"https://jlktazcoqmoboservzxb.supabase.co","key":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impsa3RhemNvcW1vYm9zZXJ2enhiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQxODg4NDksImV4cCI6MjEwOTc2NDg0OX0.umWwGm50vMre8Y1mvsvINOUTlQoc4yvOcSHLglepSFA"}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" async onerror="window.__sbFail=1"></script>
