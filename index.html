@@ -943,6 +943,44 @@ body.dark-theme{--ink:#e8eef8;--muted:#a7b5cb;--line:#34445d;--bg:#0c1524;--acce
   }
 }
 
+
+/* Professional login dashboard */
+#view[data-screen="dashboard"]{max-width:1500px;margin:0 auto;padding:22px}
+.dash-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin:4px 0 22px}
+.dash-head h2{font-size:25px;margin:0 0 6px;color:var(--ink,#172b4d)}
+.dash-head p{margin:0;color:var(--muted,#68778d)}
+.dash-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0 22px}
+.dash-stat{background:var(--panel,#fff);border:1px solid var(--line,#e1e7ef);border-radius:15px;padding:17px 18px;box-shadow:0 5px 18px rgba(20,40,70,.045)}
+.dash-stat .k{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#68778d)}
+.dash-stat .v{font-size:29px;font-weight:800;line-height:1.2;margin:8px 0 4px;color:var(--ink,#172b4d)}
+.dash-stat .hint{font-size:12px;color:var(--muted,#68778d)}
+.dash-stat.good .v{color:#138456}.dash-stat.warn .v{color:#b7791f}.dash-stat.info .v{color:#2474bd}
+.dash-section{background:var(--panel,#fff);border:1px solid var(--line,#e1e7ef);border-radius:15px;padding:18px;margin:16px 0;box-shadow:0 5px 18px rgba(20,40,70,.035)}
+.dash-section h3{margin:0 0 5px;font-size:17px}.dash-section>.muted{margin:0 0 14px}
+.dash-table{width:100%;border-collapse:collapse;min-width:760px}.dash-table th,.dash-table td{padding:11px 12px;border-bottom:1px solid var(--line,#e1e7ef);text-align:left;font-size:13px;vertical-align:middle}
+.dash-table th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,#68778d);background:var(--soft,#f6f8fb)}
+.dash-table tr:last-child td{border-bottom:0}
+.dash-pill{display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:4px 9px;font-size:11px;font-weight:700;white-space:nowrap}
+.dash-pill.done{background:#e1f5eb;color:#126a43}.dash-pill.pending{background:#fff2d7;color:#855a0b}.dash-pill.draft{background:#e8f1fc;color:#225f9c}.dash-progress{height:7px;border-radius:9px;background:var(--soft,#edf1f6);overflow:hidden;min-width:90px}.dash-progress span{display:block;height:100%;background:#20a36d;border-radius:9px}
+.dash-empty{padding:24px;text-align:center;color:var(--muted,#68778d);background:var(--soft,#f6f8fb);border-radius:12px}
+.dash-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.dash-filter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 16px;padding:12px 14px;background:var(--soft,#f6f8fb);border:1px solid var(--line,#e1e7ef);border-radius:12px}
+.dash-filter label{font-weight:800;color:var(--ink,#172b4d);font-size:13px}
+.dash-filter select{min-width:190px;padding:9px 12px;border:1px solid var(--line,#d6e0f1);border-radius:9px;background:var(--panel,#fff);color:var(--ink,#172b4d);font:inherit}
+body.dark-theme #view[data-screen="dashboard"] .dash-stat,body.dark-theme #view[data-screen="dashboard"] .dash-section{background:#142238;border-color:#34445d;color:#e8eef8;box-shadow:0 5px 18px rgba(0,0,0,.16)}
+body.dark-theme #view[data-screen="dashboard"] .dash-head h2,body.dark-theme #view[data-screen="dashboard"] .dash-section h3,body.dark-theme #view[data-screen="dashboard"] .dash-stat .v,body.dark-theme #view[data-screen="dashboard"] .dash-filter label{color:#e8eef8}
+body.dark-theme #view[data-screen="dashboard"] .dash-head p,body.dark-theme #view[data-screen="dashboard"] .dash-stat .k,body.dark-theme #view[data-screen="dashboard"] .dash-stat .hint,body.dark-theme #view[data-screen="dashboard"] .dash-section .muted{color:#a7b5cb}
+body.dark-theme #view[data-screen="dashboard"] .dash-table th{background:#203650;color:#dbe8f8}
+body.dark-theme #view[data-screen="dashboard"] .dash-table td{color:#e8eef8;border-color:#34445d}
+body.dark-theme #view[data-screen="dashboard"] .dash-filter{background:#101d30;border-color:#34445d}
+body.dark-theme #view[data-screen="dashboard"] .dash-filter select{background:#0e1a2b;color:#f4f7fc;border-color:#526782;color-scheme:dark}
+body.dark-theme #view[data-screen="dashboard"] .dash-empty{background:#101d30;color:#a7b5cb}
+body.dark-theme #view[data-screen="dashboard"] .dash-pill.done{background:#174a38;color:#baf0d4}
+body.dark-theme #view[data-screen="dashboard"] .dash-pill.pending{background:#473b20;color:#ffe5a0}
+body.dark-theme #view[data-screen="dashboard"] .dash-pill.draft{background:#203650;color:#b9d9ff}
+@media(max-width:900px){.dash-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#view[data-screen="dashboard"]{padding:14px}}
+@media(max-width:520px){.dash-grid{grid-template-columns:1fr 1fr;gap:8px}.dash-stat{padding:13px}.dash-stat .v{font-size:24px}.dash-section{padding:13px}}
+
 </style>
 <script id="cloud-config" type="application/json">{"url":"https://jlktazcoqmoboservzxb.supabase.co","key":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impsa3RhemNvcW1vYm9zZXJ2enhiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQxODg4NDksImV4cCI6MjEwOTc2NDg0OX0.umWwGm50vMre8Y1mvsvINOUTlQoc4yvOcSHLglepSFA"}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" async onerror="window.__sbFail=1"></script>
@@ -996,6 +1034,7 @@ body.dark-theme{--ink:#e8eef8;--muted:#a7b5cb;--line:#34445d;--bg:#0c1524;--acce
   </div>
   <div id="banner"></div>
   <nav id="tabs">
+   <button data-tab="dashboard"><span class="ic">▦</span>Dashboard</button>
    <button data-tab="marks"><span class="ic">✏️</span>Enter marks</button>
    <button data-tab="results"><span class="ic">🏆</span>Class results</button>
    <button data-tab="cards"><span class="ic">📄</span>Report cards</button>
@@ -1127,7 +1166,7 @@ function classResults(students, marks, subjects, scope, term, settings) {
 //#CALC-END
 
 /* ---------- state & storage ---------- */
-const ui = { tab: 'marks', part: 'mid', perPage: '1', maxAll: true, rcSort: 'custom', rcFilter: 'all', mkSort: 'custom', resSort: 'rank', q: { marks: '', results: '', cards: '' }, resScope: 'term', rcScope: 'term', rcStudent: 'all', storageOk: true, bannerHidden: false };
+const ui = { tab: 'marks', part: 'mid', dashPart: 'mid', dashClass: 'all', perPage: '1', maxAll: true, rcSort: 'custom', rcFilter: 'all', mkSort: 'custom', resSort: 'rank', q: { marks: '', results: '', cards: '' }, resScope: 'term', rcScope: 'term', rcStudent: 'all', storageOk: true, bannerHidden: false };
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
@@ -1255,7 +1294,7 @@ function renderBanner() {
 
 /* ---------- views ---------- */
 function applyPaper() { try { let el = document.getElementById('pageStyle'); if (!el) { el = document.createElement('style'); el.id = 'pageStyle'; document.head.appendChild(el); } const yr = ui.tab === 'cards' && ui.rcScope === 'year', a5 = ui.perPage === 'a5', wide2 = ui.tab === 'cards' && ui.rcScope !== 'year' && ui.perPage === '2land'; const pm = a5 ? '8mm' : wide2 ? '7mm' : '10mm'; document.body.classList.toggle('stamp-split', !!wide2); el.textContent = '@page{size:' + (a5 ? 'A5' : 'A4') + ((yr || wide2) ? ' landscape' : '') + ';margin:0 ' + pm + '}:root{--pv:' + pm + '}'; } catch (_) {} }
-function render() { if (CLOUD.on && !CLOUD.ready) return; if (!isAdmin() && ['classes', 'settings', 'users'].includes(ui.tab)) ui.tab = 'marks'; fixClass(); renderHeader(); applyPaper(); $('view').dataset.screen = ui.tab; const v = { marks: viewMarks, results: viewResults, cards: viewCards, classes: viewClasses, settings: viewSettings, users: viewUsers }[ui.tab]; $('view').innerHTML = v(); addScrollers(); applyLiveFilter(); }
+function render() { if (CLOUD.on && !CLOUD.ready) return; if (!isAdmin() && ['classes', 'settings', 'users'].includes(ui.tab)) ui.tab = 'marks'; fixClass(); renderHeader(); applyPaper(); $('view').dataset.screen = ui.tab; const v = { dashboard: viewDashboard, marks: viewMarks, results: viewResults, cards: viewCards, classes: viewClasses, settings: viewSettings, users: viewUsers }[ui.tab]; $('view').innerHTML = v(); addScrollers(); applyLiveFilter(); }
 const needClass = () => `<div class="panel">Please add a class first (for example <b>P1 A</b>) in <a href="#" data-tab="classes">Classes &amp; learners</a>.</div>`;
 const fmt = (x, d = 1) => x === null || x === undefined ? '—' : r1(x).toFixed(1);
 const subjHeaderCells = (subjects, part, term) => subjects.map(s => `<th>${esc(s.name)}${part ? `<br><small class="muted">/${smax(s, term)[part]}</small>` : ''}</th>`).join('');
@@ -1269,6 +1308,84 @@ function arrangePanel(cls) {
    <div class="row"><span>Sort automatically:</span><button class="small ghost" data-act="arrAuto" data-m="name">A–Z</button><button class="small ghost" data-act="arrAuto" data-m="namez">Z–A</button><button class="small ghost" data-act="arrAuto" data-m="idno">By ID number</button><button data-act="arrSave">Save this order</button><button class="ghost" data-act="arrCancel">Cancel</button></div>
    <div class="tablewrap" style="max-height:55vh"><table><thead><tr><th>#</th><th class="l">Learner</th><th>Move</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
+
+/* ---------- role-based login dashboard ---------- */
+function dashboardData(selectedPart) {
+  const term = Number(DB.current.term || 1), year = DB.current.year;
+  const classes = Y().classes || [];
+  const visible = [];
+  classes.forEach(cls => {
+    const subjects = visSubjects(cls);
+    if (!subjects.length) return;
+    const learners = studentsOf(cls.id);
+    subjects.forEach(subject => {
+      const part = selectedPart;
+      if (!usedIn(subject, term, part)) return;
+      const sub = subFind(cls.id, subject.id, term, part);
+      let entered = 0, missing = 0;
+      learners.forEach(st => {
+        const entry = ((((Y().marks[st.id] || {})[subject.id] || {})[term]) || {});
+        const value = entry[part];
+        if ((value !== undefined && value !== null && value !== '') || assessmentStatus(entry, part)) entered++;
+        else missing++;
+      });
+      const total = learners.length;
+      visible.push({ cls, subject, part, total, entered, missing, submitted: !!sub, submission: sub });
+    });
+  });
+  return visible;
+}
+function viewDashboard() {
+  if (!CLOUD.on || !CLOUD.profile) return '<div class="panel">The dashboard is available after signing in.</div>';
+  const term = Number(DB.current.term || 1);
+  const selectedPart = ['mid', 'cat', 'exam'].includes(ui.dashPart) ? ui.dashPart : 'mid';
+  const admin = isAdmin();
+  const classOptions = orderedClasses();
+  const selectedClass = admin && (ui.dashClass === 'all' || classOptions.some(c => c.id === ui.dashClass)) ? ui.dashClass : 'all';
+  const allData = dashboardData(selectedPart);
+  const data = admin && selectedClass !== 'all' ? allData.filter(x => x.cls.id === selectedClass) : allData;
+  const total = data.length;
+  const submitted = data.filter(x => x.submitted).length;
+  const pending = data.filter(x => !x.submitted).length;
+  const drafts = data.filter(x => !x.submitted && x.entered > 0).length;
+  const untouched = data.filter(x => !x.submitted && x.entered === 0).length;
+  const allLearners = data.reduce((n, x) => n + x.total, 0);
+  const completedLearners = data.reduce((n, x) => n + x.entered, 0);
+  const pct = allLearners ? Math.round(completedLearners / allLearners * 100) : 0;
+  const profileName = CLOUD.profile.full_name || CLOUD.profile.email || (admin ? 'Administrator' : 'Teacher');
+  const rows = data.slice().sort((a,b) => Number(a.submitted)-Number(b.submitted) || a.cls.name.localeCompare(b.cls.name) || a.subject.name.localeCompare(b.subject.name) || PARTS.indexOf(a.part)-PARTS.indexOf(b.part));
+  const rowHtml = rows.map(x => {
+    const p = x.submitted ? CLOUD.profiles.find(q => q.id === x.submission.submitted_by) : null;
+    const assigned = admin ? CLOUD.allAssign.filter(a => a.class_id === x.cls.id && (a.subject_id === '*' || a.subject_id === x.subject.id)).map(a => CLOUD.profiles.find(q => q.id === a.teacher_id)).filter(Boolean) : [];
+    const assignedNames = [...new Set(assigned.map(q => q.full_name || q.email))].join(', ');
+    const state = x.submitted
+      ? `<span class="dash-pill done">✓ Submitted</span>`
+      : x.entered
+        ? `<span class="dash-pill draft">◷ Saved · in progress</span>`
+        : `<span class="dash-pill pending">! Not started</span>`;
+    const completion = x.total ? Math.round(x.entered / x.total * 100) : 0;
+    return `<tr><td><b>${esc(x.cls.name)}</b></td><td>${esc(x.subject.name)}</td><td>${esc(PART_LABEL[x.part])}</td><td>${state}${admin && p ? `<div class="muted" style="font-size:11px;margin-top:4px">Submitted by: ${esc(p.full_name || p.email)}</div>` : ''}${admin && assignedNames ? `<div class="muted" style="font-size:11px;margin-top:4px">Assigned: ${esc(assignedNames)}</div>` : ''}</td><td>${x.entered} / ${x.total}<div class="dash-progress" style="margin-top:5px"><span style="width:${completion}%"></span></div></td><td>${x.missing}</td><td>${x.submitted && x.submission.submitted_at ? esc(new Date(x.submission.submitted_at).toLocaleDateString()) : '—'}</td></tr>`;
+  }).join('');
+  const intro = admin
+    ? 'Monitor mark entry and submission progress for the selected assessment.'
+    : 'Your assigned classes and subjects for the selected assessment.';
+  const empty = admin ? 'No classes or subjects have this assessment configured for the selected academic year and term.' : 'No assigned subjects have this assessment configured for the selected academic year and term. Ask the administrator to check your class and subject access.';
+  return `<div class="dash-head"><div><h2>${admin ? 'Administrator dashboard' : 'Teacher dashboard'}</h2><p>Welcome, ${esc(profileName)}. ${intro}</p></div><div class="dash-actions"><button class="small" data-tab="marks">✏️ Open marks</button><button class="small ghost" data-act="dashRefresh">↻ Refresh overview</button></div></div>
+    <div class="dash-filter">${admin ? `<label for="dashClass">Class:</label><select id="dashClass" data-f="dashClass">${classOptions.map(c => `<option value="${esc(c.id)}" ${c.id === selectedClass ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="all" ${selectedClass === 'all' ? 'selected' : ''}>Overall</option></select>` : ''}<label for="dashAssessment">Show progress for:</label><select id="dashAssessment" data-f="dashPart">${[['mid','Midterm'],['cat','CAT'],['exam','End-of-term exam']].map(([p,label]) => `<option value="${p}" ${p === selectedPart ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select><span class="muted">Only ${esc(PART_LABEL[selectedPart])} progress is shown below${admin && selectedClass !== 'all' ? ' · ' + esc(classOptions.find(c => c.id === selectedClass)?.name || '') : admin ? ' · Overall school' : ''} · Term ${term}</span></div>
+    <div class="dash-grid">
+      <div class="dash-stat info"><div class="k">Assessments to track</div><div class="v">${total}</div><div class="hint">Current year · Term ${term}</div></div>
+      <div class="dash-stat good"><div class="k">Submitted</div><div class="v">${submitted}</div><div class="hint">Locked and submitted assessments</div></div>
+      <div class="dash-stat warn"><div class="k">Not yet submitted</div><div class="v">${pending}</div><div class="hint">${drafts} with saved marks · ${untouched} not started</div></div>
+      <div class="dash-stat"><div class="k">Learner entries completed</div><div class="v">${pct}%</div><div class="hint">${completedLearners} of ${allLearners} expected entries</div></div>
+    </div>
+    <section class="dash-section"><h3>${admin ? 'School-wide submission tracker' : 'Your submission tracker'}</h3><p class="muted">Each row represents one class, subject and assessment. “Saved · in progress” means marks are present in the database but the assessment has not been submitted. A submitted assessment is locked until an administrator unlocks it.</p>
+      ${CLOUD.subsOk ? '' : '<div class="b err">The submissions feature is not enabled in the online database yet. These submission statuses cannot be confirmed until the latest supabase-setup.sql is run in Supabase.</div>'}
+      ${rows.length ? `<div class="tablewrap"><table class="dash-table"><thead><tr><th>Class</th><th>Subject</th><th>Assessment</th><th>Status</th><th>Marks entered</th><th>Missing</th><th>Submitted</th></tr></thead><tbody>${rowHtml}</tbody></table></div>` : `<div class="dash-empty">${empty}</div>`}
+    </section>
+    ${admin ? `<section class="dash-section"><h3>Administrator follow-up</h3><p class="muted">Use this list to identify work that still needs attention. Draft counts show assessments with at least one saved learner mark but no submission record.</p><div class="row" style="gap:10px;flex-wrap:wrap"><span class="dash-pill pending">${pending} awaiting submission</span><span class="dash-pill draft">${drafts} saved drafts</span><span class="dash-pill done">${submitted} submitted</span></div><div class="dash-actions"><button class="small" data-tab="users">Manage teachers and access</button><button class="small ghost" data-tab="marks">Review marks</button></div></section>` : `<section class="dash-section"><h3>What to do next</h3><p class="muted">Finish every learner's mark (or record “Missed” / “Transferred” where appropriate), wait for the save status to show <b>Saved</b>, then submit the assessment. Submitted assessments appear as completed above.</p><div class="dash-actions"><button class="small" data-tab="marks">Continue entering marks</button></div></section>`}
+  `;
+}
+
 function viewMarks() {
   const cls = curClass(); if (!cls) return needClass();
   const studs = orderStudents(studentsOf(cls.id), 'custom', cls.id);
@@ -2571,6 +2688,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act, id = b.dataset.id, y = Y();
   if (act === 'manualSave') { await manualSaveMarks(); return; }
+  if (act === 'dashRefresh') { await cloudReload(true); ui.tab = 'dashboard'; render(); return; }
   if (await cloudAct(act, b)) return;
   switch (act) {
     case 'newYear': await newYear(); break;
@@ -2708,6 +2826,8 @@ document.addEventListener('change', async e => {
   if (el.classList.contains('mk') && el.dataset.st) { return markChange(el); }
   switch (el.dataset.f) {
     case 'part': ui.part = el.value; render(); break;
+    case 'dashPart': ui.dashPart = ['mid', 'cat', 'exam'].includes(el.value) ? el.value : 'mid'; render(); break;
+    case 'dashClass': ui.dashClass = el.value === 'all' || orderedClasses().some(c => c.id === el.value) ? el.value : 'all'; render(); break;
     case 'resScope': ui.resScope = el.value; render(); break;
     case 'rcScope': ui.rcScope = el.value; render(); break;
     case 'rcStudent': ui.rcStudent = el.value; render(); break;
@@ -3386,7 +3506,7 @@ async function afterLogin(user) {
     CLOUD.profile = r.data; CLOUD.ready = false;
     if (!r.data.active) { authShow('pending'); return; }
     await cloudLoad(true);
-    authHide(); const wp = $('welcomePage'); if (wp) wp.hidden = true; document.body.classList.remove('app-hidden'); ui.tab = isAdmin() ? (Y().classes.length ? 'marks' : 'classes') : 'marks'; render(); setStatus(CLOUD.dirty ? 'pending' : 'saved');
+    authHide(); const wp = $('welcomePage'); if (wp) wp.hidden = true; document.body.classList.remove('app-hidden'); ui.tab = 'dashboard'; render(); setStatus(CLOUD.dirty ? 'pending' : 'saved');
     greetTeacher();
   } catch (e) { authShow('error', friendly(e)); }
 }
