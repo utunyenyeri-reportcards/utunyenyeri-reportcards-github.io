@@ -981,6 +981,12 @@ body.dark-theme #view[data-screen="dashboard"] .dash-pill.draft{background:#2036
 @media(max-width:900px){.dash-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#view[data-screen="dashboard"]{padding:14px}}
 @media(max-width:520px){.dash-grid{grid-template-columns:1fr 1fr;gap:8px}.dash-stat{padding:13px}.dash-stat .v{font-size:24px}.dash-section{padding:13px}}
 
+
+/* Notification centre */
+.notif-badge{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 5px;border-radius:20px;background:#d93025;color:#fff;font-size:11px;font-weight:800;margin-left:5px}
+.notif-list{display:grid;gap:10px}.notif-item{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:14px}.notif-item.unread{border-left:4px solid #2678d8}.notif-meta{font-size:12px;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}.notif-form{display:grid;gap:10px}.notif-form input,.notif-form textarea,.notif-form select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}.notif-form textarea{min-height:110px;resize:vertical}.notif-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+body.dark-theme .notif-item{background:#142238;border-color:#34445d;color:#e8eef8}body.dark-theme .notif-form input,body.dark-theme .notif-form textarea,body.dark-theme .notif-form select{background:#0e1a2b;color:#f4f7fc;border-color:#526782;color-scheme:dark}
+
 </style>
 <script id="cloud-config" type="application/json">{"url":"https://jlktazcoqmoboservzxb.supabase.co","key":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impsa3RhemNvcW1vYm9zZXJ2enhiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQxODg4NDksImV4cCI6MjEwOTc2NDg0OX0.umWwGm50vMre8Y1mvsvINOUTlQoc4yvOcSHLglepSFA"}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" async onerror="window.__sbFail=1"></script>
@@ -1040,6 +1046,7 @@ body.dark-theme #view[data-screen="dashboard"] .dash-pill.draft{background:#2036
    <button data-tab="cards"><span class="ic">📄</span>Report cards</button>
    <button data-tab="classes"><span class="ic">🏫</span>Classes &amp; learners</button>
    <button data-tab="settings"><span class="ic">⚙️</span>Settings &amp; backup</button>
+   <button data-tab="notifications"><span class="ic">🔔</span>Notifications <span id="notifBadge" class="notif-badge" hidden>0</span></button>
    <button data-tab="users" style="display:none"><span class="ic">👥</span>Users &amp; access</button>
   </nav>
  </div>
@@ -1166,7 +1173,7 @@ function classResults(students, marks, subjects, scope, term, settings) {
 //#CALC-END
 
 /* ---------- state & storage ---------- */
-const ui = { tab: 'marks', part: 'mid', dashPart: 'mid', dashClass: 'all', perPage: '1', maxAll: true, rcSort: 'custom', rcFilter: 'all', mkSort: 'custom', resSort: 'rank', q: { marks: '', results: '', cards: '' }, resScope: 'term', rcScope: 'term', rcStudent: 'all', storageOk: true, bannerHidden: false };
+const ui = { tab: 'marks', part: 'mid', dashPart: 'mid', dashClass: 'all', notifications: [], notificationReads: [], notifLoading: false, perPage: '1', maxAll: true, rcSort: 'custom', rcFilter: 'all', mkSort: 'custom', resSort: 'rank', q: { marks: '', results: '', cards: '' }, resScope: 'term', rcScope: 'term', rcStudent: 'all', storageOk: true, bannerHidden: false };
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
@@ -1274,6 +1281,7 @@ function renderHeader() {
   $('selClass').innerHTML = cl.length ? cl.map(c => `<option value="${c.id}" ${c.id === DB.current.classId ? 'selected' : ''}>${esc(c.name)}</option>`).join('') : '<option value="">(no classes yet)</option>';
   document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === ui.tab); const t = b.dataset.tab; b.style.display = (t === 'users' ? (CLOUD.on && isAdmin()) : (isAdmin() || (t !== 'classes' && t !== 'settings'))) ? '' : 'none'; });
   document.querySelectorAll('[data-act="newYear"],[data-act="renameYear"],[data-act="deleteYear"]').forEach(b => { b.style.display = isAdmin() ? '' : 'none'; });
+  updateNotificationBadge();
   $('acct').innerHTML = CLOUD.on && CLOUD.profile ? '👤 ' + esc(CLOUD.profile.full_name || CLOUD.profile.email) + ' · ' + (isAdmin() ? 'Administrator' : 'Teacher') + ' <button class="small" data-act="changePw">Password</button> <button class="small" data-act="signOut">Sign out</button>' : '';
   renderBanner();
 }
@@ -1294,7 +1302,7 @@ function renderBanner() {
 
 /* ---------- views ---------- */
 function applyPaper() { try { let el = document.getElementById('pageStyle'); if (!el) { el = document.createElement('style'); el.id = 'pageStyle'; document.head.appendChild(el); } const yr = ui.tab === 'cards' && ui.rcScope === 'year', a5 = ui.perPage === 'a5', wide2 = ui.tab === 'cards' && ui.rcScope !== 'year' && ui.perPage === '2land'; const pm = a5 ? '8mm' : wide2 ? '7mm' : '10mm'; document.body.classList.toggle('stamp-split', !!wide2); el.textContent = '@page{size:' + (a5 ? 'A5' : 'A4') + ((yr || wide2) ? ' landscape' : '') + ';margin:0 ' + pm + '}:root{--pv:' + pm + '}'; } catch (_) {} }
-function render() { if (CLOUD.on && !CLOUD.ready) return; if (!isAdmin() && ['classes', 'settings', 'users'].includes(ui.tab)) ui.tab = 'marks'; fixClass(); renderHeader(); applyPaper(); $('view').dataset.screen = ui.tab; const v = { dashboard: viewDashboard, marks: viewMarks, results: viewResults, cards: viewCards, classes: viewClasses, settings: viewSettings, users: viewUsers }[ui.tab]; $('view').innerHTML = v(); addScrollers(); applyLiveFilter(); }
+function render() { if (CLOUD.on && !CLOUD.ready) return; if (!isAdmin() && ['classes', 'settings', 'users'].includes(ui.tab)) ui.tab = 'marks'; fixClass(); renderHeader(); applyPaper(); $('view').dataset.screen = ui.tab; const v = { dashboard: viewDashboard, notifications: viewNotifications, marks: viewMarks, results: viewResults, cards: viewCards, classes: viewClasses, settings: viewSettings, users: viewUsers }[ui.tab]; $('view').innerHTML = v(); addScrollers(); applyLiveFilter(); }
 const needClass = () => `<div class="panel">Please add a class first (for example <b>P1 A</b>) in <a href="#" data-tab="classes">Classes &amp; learners</a>.</div>`;
 const fmt = (x, d = 1) => x === null || x === undefined ? '—' : r1(x).toFixed(1);
 const subjHeaderCells = (subjects, part, term) => subjects.map(s => `<th>${esc(s.name)}${part ? `<br><small class="muted">/${smax(s, term)[part]}</small>` : ''}</th>`).join('');
@@ -2682,6 +2690,16 @@ document.addEventListener('dragend', () => {
   activeSortItem = null;
 });
 
+
+document.addEventListener('change', e => {
+  if (e.target && e.target.closest('#notifForm') && e.target.name === 'target') {
+    const f=e.target.form; f.querySelector('#notifClassWrap').hidden=e.target.value!=='class'; f.querySelector('#notifTeacherWrap').hidden=e.target.value!=='teacher';
+  }
+});
+document.addEventListener('submit', async e => {
+  if (e.target && e.target.id === 'notifForm') { e.preventDefault(); if (!isAdmin()) return; await publishNotification(e.target); }
+});
+
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-tab]');
   if (t) { e.preventDefault(); ui.tab = t.dataset.tab; render(); return; }
@@ -2689,6 +2707,10 @@ document.addEventListener('click', async e => {
   const act = b.dataset.act, id = b.dataset.id, y = Y();
   if (act === 'manualSave') { await manualSaveMarks(); return; }
   if (act === 'dashRefresh') { await cloudReload(true); ui.tab = 'dashboard'; render(); return; }
+  if (act === 'notifRefresh') { try { await loadNotifications(); render(); } catch (e) { await say('Unable to load notifications: ' + e.message); } return; }
+  if (act === 'notifRead') { await markNotificationRead(id); return; }
+  if (act === 'notifReadAll') { for (const n of myUnreadNotifications()) { const r = await CLOUD.sb.from('notification_reads').upsert({notification_id:n.id,user_id:CLOUD.user.id,read_at:new Date().toISOString()},{onConflict:'notification_id,user_id'}); if (r.error) { await say(r.error.message); return; } } await loadNotifications(); render(); return; }
+  if (act === 'notifDelete' && isAdmin()) { if (!await ask('Delete this notification for everyone?',{ok:'Delete',danger:true})) return; const r=await CLOUD.sb.from('notifications').delete().eq('id',id); if(r.error){await say(r.error.message);return;} await loadNotifications(); render(); return; }
   if (await cloudAct(act, b)) return;
   switch (act) {
     case 'newYear': await newYear(); break;
@@ -3183,6 +3205,55 @@ function cloudBuild(rows) {
   fixClass();
 }
 
+
+/* ---------- notification centre ---------- */
+function myUnreadNotifications() {
+  const reads = new Set((ui.notificationReads || []).filter(x => x.user_id === CLOUD.user?.id).map(x => x.notification_id));
+  return (ui.notifications || []).filter(n => notificationVisibleToMe(n) && !reads.has(n.id));
+}
+function notificationVisibleToMe(n) {
+  if (isAdmin()) return true;
+  if (n.target_teacher_id && n.target_teacher_id !== CLOUD.user?.id) return false;
+  if (n.target_class_id && !CLOUD.assign.some(a => a.class_id === n.target_class_id)) return false;
+  return true;
+}
+function updateNotificationBadge() {
+  const b = $('notifBadge'); if (!b) return;
+  const count = myUnreadNotifications().length; b.textContent = count > 99 ? '99+' : String(count); b.hidden = count === 0;
+}
+async function loadNotifications() {
+  if (!CLOUD.on || !CLOUD.sb || !CLOUD.user) return;
+  const [n, r] = await Promise.all([
+    CLOUD.sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(200),
+    CLOUD.sb.from('notification_reads').select('*').eq('user_id', CLOUD.user.id)
+  ]);
+  if (n.error) throw n.error; if (r.error) throw r.error;
+  ui.notifications = n.data || []; ui.notificationReads = r.data || [];
+  updateNotificationBadge();
+}
+function viewNotifications() {
+  const visible = (ui.notifications || []).filter(notificationVisibleToMe);
+  const reads = new Set((ui.notificationReads || []).map(x => x.notification_id));
+  const rows = visible.map(n => `<article class="notif-item ${reads.has(n.id) ? '' : 'unread'}"><h3 style="margin:0 0 6px">${esc(n.title)}</h3><p style="white-space:pre-wrap;margin:0 0 9px">${esc(n.message)}</p><div class="notif-meta"><span>${esc(n.category || 'Announcement')}</span><span>${n.created_at ? esc(new Date(n.created_at).toLocaleString()) : ''}</span><span>${n.target_teacher_id ? 'Specific teacher' : n.target_class_id ? 'Selected class' : 'All teachers'}</span></div><div class="notif-actions">${!reads.has(n.id) ? `<button class="small" data-act="notifRead" data-id="${esc(n.id)}">Mark as read</button>` : '<span class="muted">Read</span>'}${isAdmin() ? `<button class="small danger ghost" data-act="notifDelete" data-id="${esc(n.id)}">Delete</button>` : ''}</div></article>`).join('');
+  const classes = orderedClasses();
+  const adminForm = isAdmin() ? `<section class="panel"><h3 style="margin-top:0">Publish a notification</h3><form class="notif-form" id="notifForm"><label>Title<input name="title" maxlength="140" required placeholder="e.g. Midterm marks submission deadline"></label><label>Message / instructions<textarea name="message" required maxlength="5000" placeholder="Write the information teachers need to know..."></textarea></label><label>Category<select name="category"><option>Application update</option><option>Important instruction</option><option>Reminder</option><option>General announcement</option></select></label><label>Send to<select name="target"><option value="all">All teachers</option><option value="class">A specific class</option><option value="teacher">A specific teacher</option></select></label><label id="notifClassWrap" hidden>Class<select name="class_id">${classes.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label><label id="notifTeacherWrap" hidden>Teacher<select name="teacher_id">${(CLOUD.profiles||[]).filter(p=>p.active && p.role==='teacher').map(p=>`<option value="${esc(p.id)}">${esc(p.full_name||p.email)}</option>`).join('')}</select></label><div><button type="submit">Publish notification</button></div></form></section>` : '';
+  return `<div class="dash-head"><div><h2>Notification centre</h2><p>Read school announcements, application updates and instructions.</p></div><div class="dash-actions"><button class="small ghost" data-act="notifRefresh">↻ Refresh</button><button class="small" data-act="notifReadAll">Mark all as read</button></div></div>${adminForm}<section class="panel"><h3 style="margin-top:0">Published notifications</h3><div class="notif-list">${rows || '<div class="dash-empty">There are no notifications yet.</div>'}</div></section>`;
+}
+async function publishNotification(form) {
+  const fd = new FormData(form), target = fd.get('target');
+  const payload = { title: String(fd.get('title')||'').trim(), message: String(fd.get('message')||'').trim(), category: String(fd.get('category')||'General announcement'), target_class_id: target==='class' ? fd.get('class_id') : null, target_teacher_id: target==='teacher' ? fd.get('teacher_id') : null, created_by: CLOUD.user.id };
+  if (!payload.title || !payload.message) { await say('Please enter both a title and a message.'); return; }
+  const r = await CLOUD.sb.from('notifications').insert(payload);
+  if (r.error) { await say('Could not publish the notification: ' + r.error.message + '\\n\\nCheck that the notification database setup has been completed.'); return; }
+  await loadNotifications(); form.reset(); render(); await say('Notification published successfully.');
+}
+async function markNotificationRead(id) {
+  if (!CLOUD.user) return;
+  const r = await CLOUD.sb.from('notification_reads').upsert({ notification_id:id, user_id:CLOUD.user.id, read_at:new Date().toISOString() }, { onConflict:'notification_id,user_id' });
+  if (r.error) { await say('Could not update read status: ' + r.error.message); return; }
+  await loadNotifications(); render();
+}
+
 /* ---------- loading from the database ---------- */
 async function fetchAll(t, order) {
   let all = [], from = 0;
@@ -3231,6 +3302,7 @@ async function cloudReload(force) {
   if (!CLOUD.ready || CLOUD.busy) return;
   try {
     const rows = await loadRows();
+    try { await loadNotifications(); } catch (ne) {}
     try { const st = $('saveStatus'); if (st) st.title = 'Checked for other people’s changes at ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (e) {}
     const sig = JSON.stringify([rows.config, rows.years, rows.classes, rows.students, rows.marks, rows.comments, rows.assign, rows.profiles, rows.subs]);
     CLOUD.profiles = rows.profiles; CLOUD.subs = rows.subs; CLOUD.allAssign = rows.assign; CLOUD.assign = rows.assign.filter(a => a.teacher_id === CLOUD.user.id);
@@ -3506,6 +3578,7 @@ async function afterLogin(user) {
     CLOUD.profile = r.data; CLOUD.ready = false;
     if (!r.data.active) { authShow('pending'); return; }
     await cloudLoad(true);
+    try { await loadNotifications(); } catch (ne) { console.warn('Notifications are not configured yet:', ne); ui.notifications = []; ui.notificationReads = []; }
     authHide(); const wp = $('welcomePage'); if (wp) wp.hidden = true; document.body.classList.remove('app-hidden'); ui.tab = 'dashboard'; render(); setStatus(CLOUD.dirty ? 'pending' : 'saved');
     greetTeacher();
   } catch (e) { authShow('error', friendly(e)); }
