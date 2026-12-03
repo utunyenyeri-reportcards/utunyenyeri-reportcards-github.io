@@ -1350,6 +1350,10 @@ function renderHeader() {
   $('selTerm').value = String(DB.current.term);
   const cl = orderedClasses();
   $('selClass').innerHTML = cl.length ? cl.map(c => `<option value="${c.id}" ${c.id === DB.current.classId ? 'selected' : ''}>${esc(c.name)}</option>`).join('') : '<option value="">(no classes yet)</option>';
+  const notifTab = document.querySelector('#tabs button[data-tab="notifications"]');
+  const marksTab = document.querySelector('#tabs button[data-tab="marks"]');
+  // Keep administrator navigation unchanged; move Notifications after Enter marks for teachers only.
+  if (!isAdmin() && notifTab && marksTab && marksTab.nextElementSibling !== notifTab) marksTab.insertAdjacentElement('afterend', notifTab);
   document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === ui.tab); const t = b.dataset.tab; b.style.display = (t === 'users' ? (CLOUD.on && isAdmin()) : (isAdmin() || (t !== 'classes' && t !== 'settings'))) ? '' : 'none'; });
   document.querySelectorAll('[data-act="newYear"],[data-act="renameYear"],[data-act="deleteYear"]').forEach(b => { b.style.display = isAdmin() ? '' : 'none'; });
   updateNotificationBadge();
