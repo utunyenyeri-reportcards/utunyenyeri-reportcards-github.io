@@ -1406,15 +1406,18 @@ function dashboardData(selectedPart) {
       const part = selectedPart;
       if (!usedIn(subject, term, part)) return;
       const sub = subFind(cls.id, subject.id, term, part);
-      let entered = 0, missing = 0;
+      let entered = 0, missing = 0, normalMarks = 0;
+      const statusEntries = [];
       learners.forEach(st => {
         const entry = ((((Y().marks[st.id] || {})[subject.id] || {})[term]) || {});
-        const value = entry[part];
-        if ((value !== undefined && value !== null && value !== '') || assessmentStatus(entry, part)) entered++;
+        const value = entry[part], status = assessmentStatus(entry, part);
+        if ((value !== undefined && value !== null && value !== '') || status) entered++;
         else missing++;
+        if (value !== undefined && value !== null && value !== '') normalMarks++;
+        if (status) statusEntries.push({ student: st, cls, subject, part, status });
       });
       const total = learners.length;
-      visible.push({ cls, subject, part, total, entered, missing, submitted: !!sub, submission: sub });
+      visible.push({ cls, subject, part, total, entered, missing, normalMarks, statusEntries, submitted: !!sub, submission: sub });
     });
   });
   return visible;
@@ -1435,6 +1438,10 @@ function viewDashboard() {
   const untouched = data.filter(x => !x.submitted && x.entered === 0).length;
   const allLearners = data.reduce((n, x) => n + x.total, 0);
   const completedLearners = data.reduce((n, x) => n + x.entered, 0);
+  const statusEntries = data.flatMap(x => x.statusEntries || []);
+  const missedEntries = statusEntries.filter(x => x.status === 'missed');
+  const transferredEntries = statusEntries.filter(x => x.status === 'transferred');
+  const normalMarks = data.reduce((n, x) => n + (x.normalMarks || 0), 0);
   const pct = allLearners ? Math.round(completedLearners / allLearners * 100) : 0;
   const profileName = CLOUD.profile.full_name || CLOUD.profile.email || (admin ? 'Administrator' : 'Teacher');
   const rows = data.slice().sort((a,b) => Number(a.submitted)-Number(b.submitted) || a.cls.name.localeCompare(b.cls.name) || a.subject.name.localeCompare(b.subject.name) || PARTS.indexOf(a.part)-PARTS.indexOf(b.part));
@@ -1462,6 +1469,11 @@ function viewDashboard() {
       <div class="dash-stat warn"><div class="k">Not yet submitted</div><div class="v">${pending}</div><div class="hint">${drafts} with saved marks · ${untouched} not started</div></div>
       <div class="dash-stat"><div class="k">Learner entries completed</div><div class="v">${pct}%</div><div class="hint">${completedLearners} of ${allLearners} expected entries</div></div>
     </div>
+    <section class="dash-section"><h3>Learner status tracking</h3>
+      <p class="muted">Status summary for ${esc(PART_LABEL[selectedPart])}, Term ${term}${admin && selectedClass !== 'all' ? ' in ' + esc(classOptions.find(c => c.id === selectedClass)?.name || '') : ''}. Counts represent learner entries by subject and assessment.</p>
+      <div class="row" style="gap:10px;flex-wrap:wrap;margin:10px 0 14px"><span class="dash-pill done">${normalMarks} normal marks recorded</span><span class="dash-pill pending">${missedEntries.length} missed</span><span class="dash-pill draft">${transferredEntries.length} transferred</span></div>
+      ${statusEntries.length ? `<div class="tablewrap"><table class="dash-table"><thead><tr><th>Learner</th><th>Class</th><th>Subject</th><th>Assessment</th><th>Status</th></tr></thead><tbody>${statusEntries.map(x => `<tr><td><b>${esc(x.student.name)}</b></td><td>${esc(x.cls.name)}</td><td>${esc(x.subject.name)}</td><td>${esc(PART_LABEL[x.part])}</td><td><span class="dash-pill ${x.status === 'missed' ? 'pending' : 'draft'}">${statusLabel(x.status)}</span></td></tr>`).join('')}</tbody></table></div>` : '<div class="dash-empty">No learners are marked Missed or Transferred for this assessment.</div>'}
+    </section>
     <section class="dash-section"><h3>${admin ? 'School-wide submission tracker' : 'Your submission tracker'}</h3><p class="muted">Each row represents one class, subject and assessment. “Saved · in progress” means marks are present in the database but the assessment has not been submitted. A submitted assessment is locked until an administrator unlocks it.</p>
       ${CLOUD.subsOk ? '' : '<div class="b err">The submissions feature is not enabled in the online database yet. These submission statuses cannot be confirmed until the latest supabase-setup.sql is run in Supabase.</div>'}
       ${rows.length ? `<div class="tablewrap"><table class="dash-table"><thead><tr><th>Class</th><th>Subject</th><th>Assessment</th><th>Status</th><th>Marks entered</th><th>Missing</th><th>Submitted</th></tr></thead><tbody>${rowHtml}</tbody></table></div>` : `<div class="dash-empty">${empty}</div>`}
@@ -1613,7 +1625,20 @@ function resultsModel() {
   const avgLabel = scope === 'year' ? 'Year' : scope === 'term' ? ordinal(term) : PART_LABEL[scope];
   const rows = sortLearners(cr.list, ui.resSort).map(x => ({
     st: x.st, pos: x.pos === null && x.sum.counted > 0 && x.sum.totalMax === 0 ? '-' : x.pos, name: x.st.name.toUpperCase(),
-    cells: x.sum.rows.map(r => r.has ? (r.max > 0 ? { n: r1(r.score), partial: !r.complete } : { n: '-' }) : null),
+    cells: x.sum.rows.map((r, i) => {
+      const subj = subs[i], marks = (Y().marks[x.st.id] || {})[subj.id] || {};
+      const statusParts = [];
+      const termsToCheck = scope === 'year' ? [1, 2, 3] : [Number(term)];
+      const partsToCheck = scope === 'year' || scope === 'term' ? PARTS : [scope];
+      termsToCheck.forEach(t => {
+        const entry = marks[t] || {};
+        partsToCheck.forEach(part => {
+          const status = assessmentStatus(entry, part);
+          if (status) statusParts.push({ label: PART_LABEL[part], status });
+        });
+      });
+      return { ...(r.has ? (r.max > 0 ? { n: r1(r.score), partial: !r.complete } : { n: '-' }) : { n: '' }), statuses: statusParts };
+    }),
     total: x.sum.avg === null ? (x.sum.counted && x.sum.totalMax === 0 ? '-' : null) : r1(x.sum.total),
     avg: x.sum.avg === null ? (x.sum.counted && x.sum.totalMax === 0 ? '-' : null) : r1(x.sum.avg), inc: x.sum.avg !== null && !x.sum.complete
   }));
@@ -1647,7 +1672,7 @@ function viewResults() {
   }
   const procVars = `--pfs:${pfs.toFixed(2)}px;--ppad:${ppad.toFixed(2)}px;--pdone:${Math.round(Math.max(14, Math.min(60, avail - need + 28)))}px`;
   const rows = m.rows.map(x => `<tr data-name="${esc((x.st.name + ' ' + (x.st.idno || '')).toLowerCase())}"><td>${x.pos === null ? '' : x.pos}</td><td class="nm">${esc(x.name)}</td>` +
-    x.cells.map(c => `<td>${c ? c.n + (c.partial ? '<span class="noprint">*</span>' : '') : ''}</td>`).join('') +
+    x.cells.map(c => `<td>${c ? c.n + (c.partial ? '<span class="noprint">*</span>' : '') + (c.statuses && c.statuses.length ? c.statuses.map(z => `<div class="missed-result" style="font-size:9px;font-weight:700;color:${z.status === 'missed' ? '#b45309' : '#64748b'};white-space:normal">${statusLabel(z.status)} · ${esc(z.label)}</div>`).join('') : '') : ''}</td>`).join('') +
     `<td>${x.total === null ? '' : x.total}</td><td>${x.avg === null ? '' : (typeof x.avg === 'number' ? x.avg.toFixed(1) + '%' : x.avg) + (x.inc ? ' *' : '')}</td></tr>`).join('');
   const foot = `<tr><td colspan="2" class="nm">Total</td>${m.foot.total.map(v => `<td>${v}</td>`).join('')}<td>${m.foot.grand}</td><td></td></tr>
    <tr><td colspan="2" class="nm">Success rate</td>${m.foot.success.map(v => `<td>${ff(v)}</td>`).join('')}<td>${ff(m.foot.successAll)}</td><td></td></tr>
