@@ -1244,7 +1244,7 @@ function classResults(students, marks, subjects, scope, term, settings) {
 //#CALC-END
 
 /* ---------- state & storage ---------- */
-const ui = { tab: 'marks', part: 'mid', dashPart: 'mid', dashClass: 'all', notifications: [], notificationReads: [], notifLoading: false, perPage: '1', maxAll: true, rcSort: 'custom', rcFilter: 'all', mkSort: 'custom', resSort: 'rank', q: { marks: '', results: '', cards: '' }, searchLearner: '', resScope: 'term', rcScope: 'term', rcStudent: 'all', storageOk: true, bannerHidden: false };
+const ui = { tab: 'marks', part: 'mid', dashPart: 'mid', dashClass: 'all', notifications: [], notificationReads: [], notifLoading: false, perPage: '1', maxAll: true, rcSort: 'custom', rcFilter: 'all', mkSort: 'custom', resSort: 'rank', q: { marks: '', results: '', cards: '' }, searchLearner: '', staffClassId: '', resScope: 'term', rcScope: 'term', rcStudent: 'all', storageOk: true, bannerHidden: false };
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
@@ -1588,12 +1588,15 @@ async function lockSubs(cid, sids, term, part) {
   if (fail) await say('Could not lock: ' + friendly(fail));
 }
 async function unlockSub(cid, sid, term, part) {
+  if (!CLOUD.on || (!isAdmin() && !isStaff())) { await say('You are not allowed to unlock submitted marks.'); return; }
   const cls = Y().classes.find(c => c.id === cid), s = cls && cls.subjects.find(x => x.id === sid), x = subFind(cid, sid, term, part);
   if (!cls || !s || !x) return;
-  const p = CLOUD.profiles.find(q => q.id === x.submitted_by), who = p ? (p.full_name || p.email) : 'the teacher';
+  const p = CLOUD.profiles.find(q => q.id === x.submitted_by);
+  if (isStaff() && (!x.submitted_by || (p && p.role !== 'teacher'))) { await say('Staff may unlock teacher-submitted marks only. Administrator locks cannot be unlocked by staff.'); return; }
+  const who = p ? (p.full_name || p.email) : 'the teacher';
   if (!await ask('Give ' + who + ' permission to change the ' + PART_LABEL[part] + ' marks of ' + s.name + ' in ' + cls.name + ', Term ' + term + ' again?\n\nThese marks become editable until the teacher submits them again.', { ok: 'Yes, unlock', cancel: 'Cancel', danger: false })) return;
   const r = await CLOUD.sb.from('submissions').delete().eq('class_id', cid).eq('subject_id', sid).eq('term', term).eq('part', part).select();
-  if (r.error) { await say('Could not unlock: ' + friendly(r.error)); return; }
+  if (r.error) { await say(isStaff() ? 'Could not unlock. Staff can unlock teacher-submitted assessments only; administrator locks cannot be unlocked by staff.' : 'Could not unlock: ' + friendly(r.error)); return; }
   if (!r.data || !r.data.length) { await say('Nothing was unlocked. Please refresh and try again.'); return; }
   await cloudReload(true); render();
 }
@@ -1927,7 +1930,19 @@ function staffLearnerSearchResults() {
 function viewClasses() {
   if (isStaff()) {
     const y = Y(), classes = orderedClasses(DB.current.year);
-    return `<div class="panel"><h2>Classes &amp; learners</h2><p class="muted">View learners across the school. You may correct learner names only; other learner details and class membership are read-only.</p><div class="row"><label style="display:block;max-width:560px;flex:1">Search learner by name or ID number<input id="adminLearnerSearch" type="search" autocomplete="off" placeholder="Start typing a learner's name or ID…" value="${esc(ui.searchLearner || '')}"></label></div><div id="adminLearnerSearchResults">${staffLearnerSearchResults()}</div></div><div class="panel"><h3>School classes</h3><div class="row">${classes.map(c => `<span class="dash-pill info">${esc(c.name)} · ${y.students.filter(st => st.classId === c.id).length} learners</span>`).join('') || '<span class="muted">No classes found.</span>'}</div></div>`;
+    const selected = classes.find(c => c.id === ui.staffClassId) || classes[0] || null;
+    if (selected && ui.staffClassId !== selected.id) ui.staffClassId = selected.id;
+    const learners = selected ? orderStudents(studentsOf(selected.id), 'custom', selected.id) : [];
+    const submitted = selected ? (CLOUD.subs || []).filter(x => x.class_id === selected.id && ['mid','cat','exam'].includes(x.part) && x.submitted_by) : [];
+    const unlockRows = submitted.map(x => {
+      const subject = selected.subjects.find(q => q.id === x.subject_id);
+      if (!subject) return '';
+      return `<tr><td>${esc(subject.name)}</td><td>Term ${x.term}</td><td>${esc(PART_LABEL[x.part] || x.part)}</td><td><button class="small" data-act="unlockSub" data-c="${x.class_id}" data-s="${x.subject_id}" data-t="${x.term}" data-p="${x.part}">🔓 Unlock for teacher</button></td></tr>`;
+    }).join('');
+    return `<div class="panel"><h2>Classes &amp; learners</h2><p class="muted">View learners across the school. You may correct learner names only; other learner details, marks and class membership are read-only.</p><div class="row"><label style="display:block;max-width:560px;flex:1">Search learner by name or ID number<input id="adminLearnerSearch" type="search" autocomplete="off" placeholder="Start typing a learner's name or ID…" value="${esc(ui.searchLearner || '')}"></label></div><div id="adminLearnerSearchResults">${staffLearnerSearchResults()}</div></div>
+    <div class="panel"><h3>View a specific class</h3><label style="display:block;max-width:560px">Select class<select id="staffClassSelect"><option value="">Select a class</option>${classes.map(c => `<option value="${esc(c.id)}" ${selected && c.id === selected.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+    ${selected ? `<h3>${esc(selected.name)} · ${learners.length} learners</h3>${learners.length ? `<div class="tablewrap"><table><thead><tr><th>#</th><th class="l">Learner name</th></tr></thead><tbody>${learners.map((st,i)=>`<tr><td>${i+1}</td><td class="l">${esc(st.name)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No learners are registered in this class.</p>'}` : '<p class="muted">No classes are available for this academic year.</p>'}</div>
+    ${selected && CLOUD.subsOk ? `<div class="panel"><h3>Submitted assessments · ${esc(selected.name)}</h3><p class="muted">Staff can unlock assessments submitted by teachers so the teacher can correct them. Staff cannot enter or edit marks. Administrator locks remain protected.</p>${unlockRows ? `<div class="tablewrap"><table><thead><tr><th>Subject</th><th>Term</th><th>Assessment</th><th></th></tr></thead><tbody>${unlockRows}</tbody></table></div>` : '<p class="muted">There are no submitted assessments in this class. Staff can unlock teacher submissions only; administrator locks remain protected by Supabase.</p>'}</div>` : ''}`;
   }
   const y = Y(), cls = curClass(), term = DB.current.term;
   const classesInOrder = orderedClasses(DB.current.year);
@@ -2985,6 +3000,7 @@ document.addEventListener('change', async e => {
   if (el.id === 'selYear') { DB.current.year = el.value; DB.current.classId = null; save(); render(); return; }
   if (el.id === 'selTerm') { DB.current.term = +el.value; save(); render(); return; }
   if (el.id === 'selClass') { DB.current.classId = el.value; save(); render(); return; }
+  if (el.id === 'staffClassSelect' && isStaff()) { ui.staffClassId = el.value; render(); return; }
   if (el.id === 'restoreFile') { restore(el.files[0]); el.value = ''; return; }
   if (el.id === 'logoFile') { setLogo(el.files[0]); el.value = ''; return; }
   if (el.classList.contains('mk') && el.dataset.st) { return markChange(el); }
@@ -3727,7 +3743,7 @@ async function cloudSignOut() {
 }
 /* message shown to a teacher each time he/she signs in (once per sign-in, not on every page refresh) */
 function greetTeacher() {
-  if (!CLOUD.on || isAdmin() || !CLOUD.user) return;
+  if (!CLOUD.on || isAdmin() || isStaff() || !CLOUD.user) return;
   const k = 'rcm_greet_' + CLOUD.user.id;
   try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) {}
   setTimeout(() => { dialog({ message: 'Yesu ashimwe! Mwibuke kuzuza amanota kugihe kugirango twirinde ibibazo byo gukora indangamanota bitinze. Murakoze!', ok: 'Murakoze' }); }, 200);
