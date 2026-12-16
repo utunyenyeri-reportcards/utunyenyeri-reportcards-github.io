@@ -1355,10 +1355,10 @@ function renderHeader() {
   // Teachers: place Notifications after Enter marks. Administrators: keep it last.
   if (isAdmin() && notifTab && notifTab.parentElement && notifTab !== notifTab.parentElement.lastElementChild) notifTab.parentElement.appendChild(notifTab);
   else if (!isAdmin() && notifTab && marksTab && marksTab.nextElementSibling !== notifTab) marksTab.insertAdjacentElement('afterend', notifTab);
-  document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === ui.tab); const t = b.dataset.tab; b.style.display = (t === 'users' ? (CLOUD.on && isAdmin()) : (isAdmin() || (t !== 'classes' && t !== 'settings'))) ? '' : 'none'; });
+  document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === ui.tab); const t = b.dataset.tab; const staffTab = ['dashboard','classes','results','cards'].includes(t); b.style.display = isStaff() ? (staffTab ? '' : 'none') : (t === 'users' ? (CLOUD.on && isAdmin()) : (isAdmin() || (t !== 'classes' && t !== 'settings'))) ? '' : 'none'; });
   document.querySelectorAll('[data-act="newYear"],[data-act="renameYear"],[data-act="deleteYear"]').forEach(b => { b.style.display = isAdmin() ? '' : 'none'; });
   updateNotificationBadge();
-  $('acct').innerHTML = CLOUD.on && CLOUD.profile ? '👤 ' + esc(CLOUD.profile.full_name || CLOUD.profile.email) + ' · ' + (isAdmin() ? 'Administrator' : 'Teacher') + ' <button class="small" data-act="changePw">Password</button> <button class="small" data-act="signOut">Sign out</button>' : '';
+  $('acct').innerHTML = CLOUD.on && CLOUD.profile ? '👤 ' + esc(CLOUD.profile.full_name || CLOUD.profile.email) + ' · ' + (isAdmin() ? 'Administrator' : isStaff() ? (CLOUD.profile.job_title || 'Staff').replace(/^./, x => x.toUpperCase()) : 'Teacher') + ' <button class="small" data-act="changePw">Password</button> <button class="small" data-act="signOut">Sign out</button>' : '';
   renderBanner();
 }
 function hasData() { return Object.values(DB.years).some(y => y.students.length); }
@@ -1378,7 +1378,7 @@ function renderBanner() {
 
 /* ---------- views ---------- */
 function applyPaper() { try { let el = document.getElementById('pageStyle'); if (!el) { el = document.createElement('style'); el.id = 'pageStyle'; document.head.appendChild(el); } const yr = ui.tab === 'cards' && ui.rcScope === 'year', a5 = ui.perPage === 'a5', wide2 = ui.tab === 'cards' && ui.rcScope !== 'year' && ui.perPage === '2land'; const pm = a5 ? '8mm' : wide2 ? '7mm' : '10mm'; document.body.classList.toggle('stamp-split', !!wide2); el.textContent = '@page{size:' + (a5 ? 'A5' : 'A4') + ((yr || wide2) ? ' landscape' : '') + ';margin:0 ' + pm + '}:root{--pv:' + pm + '}'; } catch (_) {} }
-function render() { if (CLOUD.on && !CLOUD.ready) return; if (!isAdmin() && ['classes', 'settings', 'users'].includes(ui.tab)) ui.tab = 'marks'; fixClass(); renderHeader(); applyPaper(); $('view').dataset.screen = ui.tab; const v = { dashboard: viewDashboard, notifications: viewNotifications, marks: viewMarks, results: viewResults, cards: viewCards, classes: viewClasses, settings: viewSettings, users: viewUsers }[ui.tab]; $('view').innerHTML = v(); addScrollers(); applyLiveFilter(); }
+function render() { if (CLOUD.on && !CLOUD.ready) return; if (isStaff() && !['dashboard','classes','results','cards'].includes(ui.tab)) ui.tab = 'dashboard'; else if (!isAdmin() && !isStaff() && ['classes', 'settings', 'users'].includes(ui.tab)) ui.tab = 'marks'; fixClass(); renderHeader(); applyPaper(); $('view').dataset.screen = ui.tab; const v = { dashboard: viewDashboard, notifications: viewNotifications, marks: viewMarks, results: viewResults, cards: viewCards, classes: viewClasses, settings: viewSettings, users: viewUsers }[ui.tab]; $('view').innerHTML = v(); addScrollers(); applyLiveFilter(); }
 const needClass = () => `<div class="panel">Please add a class first (for example <b>P1 A</b>) in <a href="#" data-tab="classes">Classes &amp; learners</a>.</div>`;
 const fmt = (x, d = 1) => x === null || x === undefined ? '—' : r1(x).toFixed(1);
 const subjHeaderCells = (subjects, part, term) => subjects.map(s => `<th>${esc(s.name)}${part ? `<br><small class="muted">/${smax(s, term)[part]}</small>` : ''}</th>`).join('');
@@ -1428,9 +1428,10 @@ function viewDashboard() {
   const selectedPart = ['mid', 'cat', 'exam'].includes(ui.dashPart) ? ui.dashPart : 'mid';
   const admin = isAdmin();
   const classOptions = orderedClasses();
-  const selectedClass = admin && (ui.dashClass === 'all' || classOptions.some(c => c.id === ui.dashClass)) ? ui.dashClass : 'all';
+  const schoolWide = admin || isStaff();
+  const selectedClass = schoolWide && (ui.dashClass === 'all' || classOptions.some(c => c.id === ui.dashClass)) ? ui.dashClass : 'all';
   const allData = dashboardData(selectedPart);
-  const data = admin && selectedClass !== 'all' ? allData.filter(x => x.cls.id === selectedClass) : allData;
+  const data = schoolWide && selectedClass !== 'all' ? allData.filter(x => x.cls.id === selectedClass) : allData;
   const total = data.length;
   const submitted = data.filter(x => x.submitted).length;
   const pending = data.filter(x => !x.submitted).length;
@@ -1457,12 +1458,12 @@ function viewDashboard() {
     const completion = x.total ? Math.round(x.entered / x.total * 100) : 0;
     return `<tr><td><b>${esc(x.cls.name)}</b></td><td>${esc(x.subject.name)}</td><td>${esc(PART_LABEL[x.part])}</td><td>${state}${admin && p ? `<div class="muted" style="font-size:11px;margin-top:4px">Submitted by: ${esc(p.full_name || p.email)}</div>` : ''}${admin && assignedNames ? `<div class="muted" style="font-size:11px;margin-top:4px">Assigned: ${esc(assignedNames)}</div>` : ''}</td><td>${x.entered} / ${x.total}<div class="dash-progress" style="margin-top:5px"><span style="width:${completion}%"></span></div></td><td>${x.missing}</td><td>${x.submitted && x.submission.submitted_at ? esc(new Date(x.submission.submitted_at).toLocaleDateString()) : '—'}</td></tr>`;
   }).join('');
-  const intro = admin
-    ? 'Monitor mark entry and submission progress for the selected assessment.'
+  const intro = admin || isStaff()
+    ? 'School-wide mark entry and submission progress for the selected assessment.'
     : 'Your assigned classes and subjects for the selected assessment.';
   const empty = admin ? 'No classes or subjects have this assessment configured for the selected academic year and term.' : 'No assigned subjects have this assessment configured for the selected academic year and term. Ask the administrator to check your class and subject access.';
-  return `<div class="dash-head"><div><h2>${admin ? 'Administrator dashboard' : 'Teacher dashboard'}</h2><p>Welcome, ${esc(profileName)}. ${intro}</p></div><div class="dash-actions"><button class="small" data-tab="marks">✏️ Open marks</button><button class="small ghost" data-act="dashRefresh">↻ Refresh overview</button></div></div>
-    <div class="dash-filter">${admin ? `<label for="dashClass">Class:</label><select id="dashClass" data-f="dashClass">${classOptions.map(c => `<option value="${esc(c.id)}" ${c.id === selectedClass ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="all" ${selectedClass === 'all' ? 'selected' : ''}>Overall</option></select>` : ''}<label for="dashAssessment">Show progress for:</label><select id="dashAssessment" data-f="dashPart">${[['mid','Midterm'],['cat','CAT'],['exam','End-of-term exam']].map(([p,label]) => `<option value="${p}" ${p === selectedPart ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select><span class="muted">Only ${esc(PART_LABEL[selectedPart])} progress is shown below${admin && selectedClass !== 'all' ? ' · ' + esc(classOptions.find(c => c.id === selectedClass)?.name || '') : admin ? ' · Overall school' : ''} · Term ${term}</span></div>
+  return `<div class="dash-head"><div><h2>${admin ? 'Administrator dashboard' : isStaff() ? 'Staff dashboard' : 'Teacher dashboard'}</h2><p>Welcome, ${esc(profileName)}. ${intro}</p></div><div class="dash-actions">${isStaff() ? '' : '<button class="small" data-tab="marks">✏️ Open marks</button>'}<button class="small ghost" data-act="dashRefresh">↻ Refresh overview</button></div></div>
+    <div class="dash-filter">${schoolWide ? `<label for="dashClass">Class:</label><select id="dashClass" data-f="dashClass">${classOptions.map(c => `<option value="${esc(c.id)}" ${c.id === selectedClass ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="all" ${selectedClass === 'all' ? 'selected' : ''}>Overall</option></select>` : ''}<label for="dashAssessment">Show progress for:</label><select id="dashAssessment" data-f="dashPart">${[['mid','Midterm'],['cat','CAT'],['exam','End-of-term exam']].map(([p,label]) => `<option value="${p}" ${p === selectedPart ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select><span class="muted">Only ${esc(PART_LABEL[selectedPart])} progress is shown below${schoolWide && selectedClass !== 'all' ? ' · ' + esc(classOptions.find(c => c.id === selectedClass)?.name || '') : schoolWide ? ' · Overall school' : ''} · Term ${term}</span></div>
     <div class="dash-grid">
       <div class="dash-stat info"><div class="k">Assessments to track</div><div class="v">${total}</div><div class="hint">Current year · Term ${term}</div></div>
       <div class="dash-stat good"><div class="k">Submitted</div><div class="v">${submitted}</div><div class="hint">Locked and submitted assessments</div></div>
@@ -1470,11 +1471,11 @@ function viewDashboard() {
       <div class="dash-stat"><div class="k">Learner entries completed</div><div class="v">${pct}%</div><div class="hint">${completedLearners} of ${allLearners} expected entries</div></div>
     </div>
     <section class="dash-section"><h3>Learner status tracking</h3>
-      <p class="muted">Status summary for ${esc(PART_LABEL[selectedPart])}, Term ${term}${admin && selectedClass !== 'all' ? ' in ' + esc(classOptions.find(c => c.id === selectedClass)?.name || '') : ''}. Counts represent learner entries by subject and assessment.</p>
+      <p class="muted">Status summary for ${esc(PART_LABEL[selectedPart])}, Term ${term}${schoolWide && selectedClass !== 'all' ? ' in ' + esc(classOptions.find(c => c.id === selectedClass)?.name || '') : ''}. Counts represent learner entries by subject and assessment.</p>
       <div class="row" style="gap:10px;flex-wrap:wrap;margin:10px 0 14px"><span class="dash-pill done">${normalMarks} normal marks recorded</span><span class="dash-pill pending">${missedEntries.length} missed</span><span class="dash-pill draft">${transferredEntries.length} transferred</span></div>
       ${statusEntries.length ? `<div class="tablewrap"><table class="dash-table"><thead><tr><th>Learner</th><th>Class</th><th>Subject</th><th>Assessment</th><th>Status</th></tr></thead><tbody>${statusEntries.map(x => `<tr><td><b>${esc(x.student.name)}</b></td><td>${esc(x.cls.name)}</td><td>${esc(x.subject.name)}</td><td>${esc(PART_LABEL[x.part])}</td><td><span class="dash-pill ${x.status === 'missed' ? 'pending' : 'draft'}">${statusLabel(x.status)}</span></td></tr>`).join('')}</tbody></table></div>` : '<div class="dash-empty">No learners are marked Missed or Transferred for this assessment.</div>'}
     </section>
-    <section class="dash-section"><h3>${admin ? 'School-wide submission tracker' : 'Your submission tracker'}</h3><p class="muted">Each row represents one class, subject and assessment. “Saved · in progress” means marks are present in the database but the assessment has not been submitted. A submitted assessment is locked until an administrator unlocks it.</p>
+    <section class="dash-section"><h3>${admin || isStaff() ? 'School-wide submission tracker' : 'Your submission tracker'}</h3><p class="muted">Each row represents one class, subject and assessment. “Saved · in progress” means marks are present in the database but the assessment has not been submitted. A submitted assessment is locked until an administrator unlocks it.</p>
       ${CLOUD.subsOk ? '' : '<div class="b err">The submissions feature is not enabled in the online database yet. These submission statuses cannot be confirmed until the latest supabase-setup.sql is run in Supabase.</div>'}
       ${rows.length ? `<div class="tablewrap"><table class="dash-table"><thead><tr><th>Class</th><th>Subject</th><th>Assessment</th><th>Status</th><th>Marks entered</th><th>Missing</th><th>Submitted</th></tr></thead><tbody>${rowHtml}</tbody></table></div>` : `<div class="dash-empty">${empty}</div>`}
     </section>
@@ -1810,7 +1811,7 @@ function yearHTML(m) {
   const head = `<tr><th class="l" rowspan="2">Subjects</th>${Y_GROUPS.map(g => `<th colspan="${g[2]}" class="gs">${g[0]}</th>`).join('')}</tr><tr>${Y_HEAD.slice(1).map((h, i) => `<th class="${Y_START.has(i + 1) ? 'gs' : ''}">${h}</th>`).join('')}</tr>`;
   const body = m.rows.map(r => `<tr>${r.map((c, i) => `<td class="${cc(i, i >= 20 ? 'b' : '')}">${esc(c.t)}</td>`).join('')}</tr>`).join('');
   const sumRows = m.ysums.map(r => {
-    if (r.k === 'obs') { const ta = (key, v) => `<textarea rows="2" data-f="cmt" data-key="${key}" data-st="${m.st.id}" data-who="teacher" aria-label="Observations">${esc(v)}</textarea>`; return `<tr class="obs"><td class="l"><b>Observations</b></td><td colspan="7" class="l gs">${ta('1', m.obsT[0])}</td><td colspan="6" class="l gs">${ta('2', m.obsT[1])}</td><td colspan="6" class="l gs">${ta('3', m.obsT[2])}</td><td colspan="3" class="l gs">${ta('y', m.obs)}</td></tr>`; }
+    if (r.k === 'obs') { const ta = (key, v) => `<textarea rows="2" data-f="cmt" data-key="${key}" data-st="${m.st.id}" data-who="teacher" aria-label="Observations" ${isStaff() ? 'readonly' : ''}>${esc(v)}</textarea>`; return `<tr class="obs"><td class="l"><b>Observations</b></td><td colspan="7" class="l gs">${ta('1', m.obsT[0])}</td><td colspan="6" class="l gs">${ta('2', m.obsT[1])}</td><td colspan="6" class="l gs">${ta('3', m.obsT[2])}</td><td colspan="3" class="l gs">${ta('y', m.obs)}</td></tr>`; }
     let c0 = 0;
     return `<tr class="${r.k}">${r.cells.map((c, j) => { const h = `<td colspan="${c.span}" class="${(j === 0 ? 'l ' : '') + (Y_START.has(c0) && j ? 'gs ' : '') + (r.k === 'tot' && Y_GAIN.has(c0) ? 'gn ' : '') + (r.k === 'tot' && c0 >= 20 ? 'b' : '')}">${esc(c.t)}</td>`; c0 += c.span; return h; }).join('')}</tr>`;
   }).join('');
@@ -1838,7 +1839,7 @@ function cardFromModel(m) {
    <tr><td><b>Class:</b> ${esc(m.clsName)}</td><td><b>N. Students:</b> ${m.N}</td></tr></table>
   <table class="tb"><thead>${head}</thead><tbody>${body}${sums}</tbody></table>
   ${cardNote(m) ? `<p class="inc">${esc(cardNote(m))}</p>` : ''}
-  <div class="foot"><div class="obs">Observations<textarea rows="3" data-f="cmt" data-st="${m.st.id}" data-who="teacher">${esc(m.obs)}</textarea></div><div class="tsig">Teacher Signature</div><div class="psig">Parent Signature</div></div></div>`;
+  <div class="foot"><div class="obs">Observations<textarea rows="3" data-f="cmt" data-st="${m.st.id}" data-who="teacher" ${isStaff() ? 'readonly' : ''}>${esc(m.obs)}</textarea></div><div class="tsig">Teacher Signature</div><div class="psig">Parent Signature</div></div></div>`;
 }
 // Sort learners (items have .st and .pos): by name, or by position (learners without marks always last)
 function sortLearners(list, mode) {
@@ -1876,7 +1877,7 @@ function cardsSelection() {
 }
 
 function viewCards() {
-  { const c0 = curClass(); if (c0 && CLOUD.on && !isAdmin() && !seesAll(c0.id)) return `<div class="panel">Report cards need every subject of the class, so they are prepared by the class teacher or the administrator. You can enter your marks in <a href="#" data-tab="marks">Enter marks</a> and see your results in <a href="#" data-tab="results">Class results</a>.</div>`; }
+  { const c0 = curClass(); if (c0 && CLOUD.on && !isAdmin() && !isStaff() && !seesAll(c0.id)) return `<div class="panel">Report cards need every subject of the class, so they are prepared by the class teacher or the administrator. You can enter your marks in <a href="#" data-tab="marks">Enter marks</a> and see your results in <a href="#" data-tab="results">Class results</a>.</div>`; }
   const sel = cardsSelection(); if (!sel) return needClass();
   const { cls, scope, term, studs, ctx, chosen, selected } = sel;
   if (!studs.length) return `<div class="panel">This class has no learners yet.</div>`;
@@ -1914,7 +1915,20 @@ function adminLearnerSearchResults() {
   return `<div class="tablewrap"><table><thead><tr><th class="l">Learner</th><th>Class</th><th>ID no.</th><th></th></tr></thead><tbody>${matches.map(st => `<tr><td class="l"><b>${esc(st.name)}</b></td><td>${esc((classes.get(st.classId) || {}).name || 'Class unavailable')}</td><td>${esc(st.idno || '—')}</td><td><button class="small" data-act="openLearner" data-id="${st.id}">Open learner</button></td></tr>`).join('')}</tbody></table></div>${matches.length === 25 ? '<div class="muted">Showing the first 25 matches. Refine your search to narrow the results.</div>' : `<div class="muted">${matches.length} matching learner${matches.length === 1 ? '' : 's'} found.</div>`}`;
 }
 
+function staffLearnerSearchResults() {
+  const q = String(ui.searchLearner || '').trim().toLowerCase();
+  if (!q) return '<div class="muted">Type a learner name or ID number to find learners across all classes.</div>';
+  const y = Y(), classes = new Map(y.classes.map(c => [c.id, c]));
+  const matches = y.students.filter(st => String(st.name || '').toLowerCase().includes(q) || String(st.idno || '').toLowerCase().includes(q))
+    .sort((a,b) => String(a.name || '').localeCompare(String(b.name || ''))).slice(0,100);
+  if (!matches.length) return '<div class="muted">No learners found. Try another name.</div>';
+  return `<div class="tablewrap"><table><thead><tr><th class="l">Learner name (editable)</th><th>Class</th><th>ID no.</th></tr></thead><tbody>${matches.map(st => `<tr><td class="l"><input data-f="stname" data-id="${esc(st.id)}" value="${esc(st.name)}" aria-label="Learner name" style="width:100%;min-width:220px"></td><td>${esc((classes.get(st.classId) || {}).name || '—')}</td><td>${esc(st.idno || '—')}</td></tr>`).join('')}</tbody></table></div><div class="muted">${matches.length} matching learner${matches.length === 1 ? '' : 's'} shown${matches.length === 100 ? ' (first 100)' : ''}.</div>`;
+}
 function viewClasses() {
+  if (isStaff()) {
+    const y = Y(), classes = orderedClasses(DB.current.year);
+    return `<div class="panel"><h2>Classes &amp; learners</h2><p class="muted">View learners across the school. You may correct learner names only; other learner details and class membership are read-only.</p><div class="row"><label style="display:block;max-width:560px;flex:1">Search learner by name or ID number<input id="adminLearnerSearch" type="search" autocomplete="off" placeholder="Start typing a learner's name or ID…" value="${esc(ui.searchLearner || '')}"></label></div><div id="adminLearnerSearchResults">${staffLearnerSearchResults()}</div></div><div class="panel"><h3>School classes</h3><div class="row">${classes.map(c => `<span class="dash-pill info">${esc(c.name)} · ${y.students.filter(st => st.classId === c.id).length} learners</span>`).join('') || '<span class="muted">No classes found.</span>'}</div></div>`;
+  }
   const y = Y(), cls = curClass(), term = DB.current.term;
   const classesInOrder = orderedClasses(DB.current.year);
   const chips = classesInOrder.map(c => `<div class="row drag-sort-item" draggable="true" data-sort-kind="classes" data-sort-id="${c.id}" style="margin:0 0 6px"><span class="drag-grip" title="Drag to reorder" aria-label="Drag to reorder">⠿</span><b style="min-width:120px">${esc(c.name)}</b><span class="muted">${y.students.filter(s => s.classId === c.id).length} learners</span><button class="small ghost" data-act="renameClass" data-id="${c.id}">Rename</button><button class="small danger" data-act="delClass" data-id="${c.id}">Delete</button></div>`).join('') || '<p class="muted">No classes yet. Add your first one below, for example P1 A, P1 B, P2 A.</p>';
@@ -3001,7 +3015,7 @@ document.addEventListener('change', async e => {
       s.tm = s.tm || {};
       terms.forEach(t => { s.tm[t] = Object.assign({}, smax(s, t), { [k]: v }); });
       save(); render(); break; }
-    case 'stname': { const s = y.students.find(s => s.id === el.dataset.id), v = el.value.trim(); if (!v) { el.value = s.name; return; } if (y.students.some(x => x.id !== s.id && x.classId === s.classId && x.name.trim().toLowerCase() === v.toLowerCase())) { el.value = s.name; await say('A learner with this name already exists in the class.'); return; } s.name = v; save(); render(); break; }
+    case 'stname': { const s = y.students.find(s => s.id === el.dataset.id), v = el.value.trim(); if (!s) return;  if (!v) { el.value = s.name; return; } if (y.students.some(x => x.id !== s.id && x.classId === s.classId && x.name.trim().toLowerCase() === v.toLowerCase())) { el.value = s.name; await say('A learner with this name already exists in the class.'); return; } s.name = v; save(); render(); break; }
     case 'stid': y.students.find(s => s.id === el.dataset.id).idno = el.value.trim(); save(); break;
     case 'stdob': y.students.find(s => s.id === el.dataset.id).dob = el.value; save(); break;
     case 'stpob': y.students.find(s => s.id === el.dataset.id).pob = el.value.trim(); save(); break;
@@ -3196,10 +3210,10 @@ function applyLiveFilter() {
 }
 document.addEventListener('input', e => {
   const el = e.target;
-  if (el.id === 'adminLearnerSearch' && isAdmin() && ui.tab === 'classes') {
+  if (el.id === 'adminLearnerSearch' && (isAdmin() || isStaff()) && ui.tab === 'classes') {
     ui.searchLearner = el.value;
     const results = document.getElementById('adminLearnerSearchResults');
-    if (results) results.innerHTML = adminLearnerSearchResults();
+    if (results) results.innerHTML = isStaff() ? staffLearnerSearchResults() : adminLearnerSearchResults();
     return;
   }
   if (el.dataset && el.dataset.f === 'q') { ui.q[ui.tab] = el.value; applyLiveFilter(); }
@@ -3260,8 +3274,9 @@ function cloudCfg() {
 }
 CLOUD.cfg = cloudCfg(); CLOUD.on = !!(CLOUD.cfg.url && CLOUD.cfg.key); CLOUD.cfgFromStorage = CLOUD.cfg.fromStorage;
 const isAdmin = () => !CLOUD.on || !!(CLOUD.profile && CLOUD.profile.role === 'admin');
-const seesAll = cid => isAdmin() || CLOUD.assign.some(a => a.class_id === cid && a.subject_id === '*');
-const visSubjects = cls => !CLOUD.on || isAdmin() ? cls.subjects : cls.subjects.filter(s => canWrite(cls.id, s.id));
+const isStaff = () => !!(CLOUD.on && CLOUD.profile && CLOUD.profile.active && CLOUD.profile.role === 'staff');
+const seesAll = cid => isAdmin() || isStaff() || CLOUD.assign.some(a => a.class_id === cid && a.subject_id === '*');
+const visSubjects = cls => !CLOUD.on || isAdmin() || isStaff() ? cls.subjects : cls.subjects.filter(s => canWrite(cls.id, s.id));
 const subFind = (cid, sid, t, part) => CLOUD.subs.find(x => x.class_id === cid && x.subject_id === sid && +x.term === +t && x.part === part);
 const subLocked = (cid, sid, t, part) => CLOUD.on && !isAdmin() && !!subFind(cid, sid, t, part);
 const canWrite = (cid, sid) => isAdmin() || CLOUD.assign.some(a => a.class_id === cid && (a.subject_id === '*' || a.subject_id === sid));
@@ -3288,7 +3303,7 @@ function snapshot() {
     const Yd = DB.years[yr]; if (adm) add('academic_years', { year: yr });
     const subj = {}, stClass = {};
     orderedClasses(yr).forEach((c, i) => { subj[c.id] = new Set(c.subjects.map(s => s.id)); if (adm) add('classes', { id: c.id, year: yr, name: c.name, subjects: c.subjects, sort: i }); });
-    Yd.students.forEach(s => { if (!subj[s.classId]) return; stClass[s.id] = s.classId; if (adm) add('students', { id: s.id, class_id: s.classId, name: s.name, idno: s.idno || '', dob: s.dob || '', pob: s.pob || '' }); });
+    Yd.students.forEach(s => { if (!subj[s.classId]) return; stClass[s.id] = s.classId; if (adm || isStaff()) add('students', { id: s.id, class_id: s.classId, name: s.name, idno: s.idno || '', dob: s.dob || '', pob: s.pob || '' }); });
     Object.keys(Yd.marks).forEach(sid => {
       if (!stClass[sid]) return;
       Object.keys(Yd.marks[sid]).forEach(sj => {
@@ -3472,6 +3487,20 @@ async function cloudPush() {
       const { up, del } = cloudDiff();
       if (!up.length && !del.length) break;
       const sb = CLOUD.sb, ok = r => { if (r.error) throw r.error; };
+      if (isStaff()) {
+        // Staff can only change an existing learner's name. Use a column-limited UPDATE,
+        // not the normal full-row UPSERT (which would also require INSERT permission).
+        if (del.length || up.some(([, v]) => v.t !== 'students')) throw new Error('Staff accounts may change learner names only.');
+        for (const [k, v] of up) {
+          const previous = CLOUD.last.get(k);
+          if (!previous || ['id','class_id','idno','dob','pob'].some(f => previous.r[f] !== v.r[f])) throw new Error('Staff accounts may change learner names only.');
+          const r = await sb.from('students').update({ name: v.r.name }).eq('id', v.r.id).select('id');
+          ok(r);
+          if (!r.data || !r.data.length) throw new Error('The learner name was not updated. Refresh the page and try again.');
+          CLOUD.last.set(k, v);
+        }
+        continue;
+      }
       const gone = { academic_years: new Set(), classes: new Set(), students: new Set() };
       del.forEach(([, v]) => { if (gone[v.t]) gone[v.t].add(v.t === 'academic_years' ? v.r.year : v.r.id); });
       const needDel = del.filter(([, v]) => v.t === 'classes' ? !gone.academic_years.has(v.r.year) : v.t === 'students' ? !gone.classes.has(v.r.class_id) : (v.t === 'marks' || v.t === 'comments') ? !gone.students.has(v.r.student_id) : true);
@@ -3737,7 +3766,7 @@ function viewUsers() {
   if (!CLOUD.on || !isAdmin()) return '<div class="panel">Only the administrator can manage users.</div>';
   const me = CLOUD.user.id, ps = CLOUD.profiles, y = Y(), yr = DB.current.year;
   const nm = p => esc(p.full_name || p.email), when = p => p.created_at ? new Date(p.created_at).toLocaleDateString() : '';
-  const wait = ps.filter(p => !p.active), adm = ps.filter(p => p.active && p.role === 'admin'), tch = ps.filter(p => p.active && p.role === 'teacher');
+  const wait = ps.filter(p => !p.active), adm = ps.filter(p => p.active && p.role === 'admin'), tch = ps.filter(p => p.active && p.role === 'teacher'), staff = ps.filter(p => p.active && p.role === 'staff');
   const row = (p, btns) => `<tr><td><b>${nm(p)}</b></td><td>${esc(p.email)}</td><td>${when(p)}</td><td>${btns}</td></tr>`;
   const table = (rows, empty) => rows.length ? `<div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Created</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<p class="muted">${empty}</p>`;
   const summary = t => { const parts = y.classes.map(c => { const rows = CLOUD.allAssign.filter(a => a.teacher_id === t.id && a.class_id === c.id); if (!rows.length) return ''; const all = rows.some(a => a.subject_id === '*'); return '<b>' + esc(c.name) + '</b>: ' + (all ? 'all subjects' : c.subjects.filter(s => rows.some(a => a.subject_id === s.id)).map(s => esc(s.name)).join(', ')); }).filter(Boolean); return parts.length ? '<div class="asum">✔ Teaches in ' + esc(yr) + ' — ' + parts.join(' · ') + '</div>' : '<div class="asum warn">⚠ No class chosen for ' + esc(yr) + ' yet — this teacher cannot see any class. Tick the classes below.</div>'; };
@@ -3748,6 +3777,11 @@ function viewUsers() {
   }).join('') : `<p class="muted">There are no classes in ${esc(yr)} yet.</p>`;
   return `<div class="panel"><h2>Users and access</h2>
    <p class="muted">Teachers create their own account on the sign-in page (“Create an account”). Approve them here, then choose which classes and subjects each teacher may open and enter marks for. A teacher can never see or change any other class, the settings, or the list of learners.</p>
+   <h3>Create a staff account</h3>
+   <p class="muted">Only an administrator can create these accounts. Each staff member receives an individual login. Use a temporary password and ask the staff member to change it after signing in.</p>
+   <div class="row"><label>Full name<input id="staffFullName" autocomplete="name" placeholder="Staff member's full name"></label><label>Email<input id="staffEmail" type="email" autocomplete="email" placeholder="name@example.com"></label><label>Job title<select id="staffJobTitle"><option value="headmaster">Headmaster</option><option value="dos">DOS (Director of Studies)</option><option value="accountant">Accountant</option><option value="secretary">Secretary</option></select></label><label>Temporary password<input id="staffPassword" type="password" autocomplete="new-password" minlength="10" placeholder="At least 10 characters"></label><button data-act="uCreateStaff">Create staff account</button></div>
+   <div class="muted">Requires the <b>create-staff-account</b> Supabase Edge Function to be deployed.</div>
+   ${staff.length ? `<h3>Staff accounts</h3>${table(staff.map(p => row(p, `<span class="muted">${esc((p.job_title || 'staff').toUpperCase())}</span> <button class="small danger" data-act="uDeactivate" data-id="${p.id}">Deactivate</button>`)), 'No staff accounts yet.')}` : ''}
    ${subsAdminHtml(y)}
    <h3>Waiting for approval or deactivated</h3>
    ${table(wait.map(p => row(p, `<button class="small" data-act="uApprove" data-id="${p.id}">Approve as teacher</button> <button class="small ghost" data-act="uApproveAdmin" data-id="${p.id}">Approve as administrator</button>`)), 'Nobody is waiting.')}
@@ -3799,6 +3833,22 @@ async function cloudAct(act, b) {
     case 'lockAll': { const cls = curClass(); if (cls) await lockSubs(cls.id, visSubjects(cls).filter(s => usedIn(s, DB.current.term, ui.part)).map(s => s.id), DB.current.term, ui.part); return true; }
     case 'unlockSub': await unlockSub(b.dataset.c, b.dataset.s, +b.dataset.t, b.dataset.p); return true;
     case 'changePw': authShow('change'); return true;
+    case 'uCreateStaff': {
+      const full_name = ($('staffFullName') || {}).value?.trim() || '', email = ($('staffEmail') || {}).value?.trim() || '', password = ($('staffPassword') || {}).value || '', job_title = ($('staffJobTitle') || {}).value || '';
+      if (!full_name || !email || password.length < 10) { await say('Enter the staff member’s full name, a valid email address and a temporary password of at least 10 characters.'); return true; }
+      b.disabled = true; b.textContent = 'Creating…';
+      try {
+        const r = await CLOUD.sb.functions.invoke('create-staff-account', { body: { full_name, email, password, job_title } });
+        if (r.error) throw r.error;
+        if (r.data && r.data.error) throw new Error(r.data.error);
+        const pr = await CLOUD.sb.from('profiles').select('*'); if (pr.error) throw pr.error;
+        CLOUD.profiles = pr.data || [];
+        ['staffFullName','staffEmail','staffPassword'].forEach(id => { const el = $(id); if (el) el.value = ''; });
+        render(); await say('Staff account created successfully. The staff member can now sign in with the email and temporary password.');
+      } catch (e) { await say('Staff account was not created: ' + friendly(e)); }
+      finally { const btn = document.querySelector('[data-act="uCreateStaff"]'); if (btn) { btn.disabled = false; btn.textContent = 'Create staff account'; } }
+      return true;
+    }
     case 'uApprove': await uSetProfile(b.dataset.id, { active: true, role: 'teacher' }); return true;
     case 'uApproveAdmin': if (await ask('An administrator can change everything, including other people’s access. Approve this person as administrator?', { ok: 'Approve as administrator', danger: false })) await uSetProfile(b.dataset.id, { active: true, role: 'admin' }); return true;
     case 'uMakeAdmin': if (await ask('Make this teacher an administrator? They will be able to change everything.', { ok: 'Make administrator', danger: false })) await uSetProfile(b.dataset.id, { role: 'admin' }); return true;
