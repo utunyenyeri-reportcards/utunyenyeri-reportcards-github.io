@@ -1244,7 +1244,7 @@ function classResults(students, marks, subjects, scope, term, settings) {
 //#CALC-END
 
 /* ---------- state & storage ---------- */
-const ui = { tab: 'marks', part: 'mid', dashPart: 'mid', dashClass: 'all', notifications: [], notificationReads: [], notifLoading: false, perPage: '1', maxAll: true, rcSort: 'custom', rcFilter: 'all', mkSort: 'custom', resSort: 'rank', q: { marks: '', results: '', cards: '' }, searchLearner: '', staffClassId: '', resScope: 'term', rcScope: 'term', rcStudent: 'all', storageOk: true, bannerHidden: false };
+const ui = { tab: 'marks', part: 'mid', dashPart: 'mid', dashClass: 'all', notifications: [], notificationReads: [], notifLoading: false, perPage: '1', maxAll: true, rcSort: 'custom', rcFilter: 'all', mkSort: 'custom', resSort: 'rank', q: { marks: '', results: '', cards: '' }, searchLearner: '', staffGlobalSearch: '', staffClassSearch: '', staffClassId: '', resScope: 'term', rcScope: 'term', rcStudent: 'all', storageOk: true, bannerHidden: false };
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
@@ -1919,29 +1919,35 @@ function adminLearnerSearchResults() {
 }
 
 function staffLearnerSearchResults() {
-  const q = String(ui.searchLearner || '').trim().toLowerCase();
-  if (!q) return '<div class="muted">Type a learner name or ID number to find learners across all classes.</div>';
+  const q = String(ui.staffGlobalSearch || '').trim().toLowerCase();
+  if (!q) return '<div class="muted">Search the whole school by learner name or ID number. Open the learner’s class to make changes there.</div>';
   const y = Y(), classes = new Map(y.classes.map(c => [c.id, c]));
   const matches = y.students.filter(st => String(st.name || '').toLowerCase().includes(q) || String(st.idno || '').toLowerCase().includes(q))
     .sort((a,b) => String(a.name || '').localeCompare(String(b.name || ''))).slice(0,100);
   if (!matches.length) return '<div class="muted">No learners found. Try another name.</div>';
-  return `<div class="tablewrap"><table><thead><tr><th class="l">Learner name (editable)</th><th>Class</th><th>ID no.</th></tr></thead><tbody>${matches.map(st => `<tr><td class="l"><input data-f="stname" data-id="${esc(st.id)}" value="${esc(st.name)}" aria-label="Learner name" style="width:100%;min-width:220px"></td><td>${esc((classes.get(st.classId) || {}).name || '—')}</td><td>${esc(st.idno || '—')}</td></tr>`).join('')}</tbody></table></div><div class="muted">${matches.length} matching learner${matches.length === 1 ? '' : 's'} shown${matches.length === 100 ? ' (first 100)' : ''}.</div>`;
+  return `<div class="tablewrap"><table><thead><tr><th class="l">Learner</th><th>Class</th><th>ID no.</th><th>Action</th></tr></thead><tbody>${matches.map(st => `<tr><td class="l"><b>${esc(st.name)}</b></td><td>${esc((classes.get(st.classId) || {}).name || 'Class unavailable')}</td><td>${esc(st.idno || '—')}</td><td><button class="small" data-act="openStaffClass" data-cid="${esc(st.classId)}">Open class</button></td></tr>`).join('')}</tbody></table></div><div class="muted">${matches.length} matching learner${matches.length === 1 ? '' : 's'} shown${matches.length === 100 ? ' (first 100)' : ''}. Editing is available only inside the class.</div>`;
+}
+function staffClassLearnerRows(learners) {
+  return learners.map((st,i)=>`<tr><td>${i+1}</td><td class="l"><input data-f="stname" data-id="${esc(st.id)}" value="${esc(st.name)}" aria-label="Edit learner name" style="width:100%;min-width:220px"></td></tr>`).join('');
 }
 function viewClasses() {
   if (isStaff()) {
     const y = Y(), classes = orderedClasses(DB.current.year);
     const selected = classes.find(c => c.id === ui.staffClassId) || classes[0] || null;
     if (selected && ui.staffClassId !== selected.id) ui.staffClassId = selected.id;
-    const learners = selected ? orderStudents(studentsOf(selected.id), 'custom', selected.id) : [];
+    const allLearners = selected ? orderStudents(studentsOf(selected.id), 'custom', selected.id) : [];
+    const classQuery = String(ui.staffClassSearch || '').trim().toLowerCase();
+    const learners = classQuery ? allLearners.filter(st => String(st.name || '').toLowerCase().includes(classQuery) || String(st.idno || '').toLowerCase().includes(classQuery)) : allLearners;
     const submitted = selected ? (CLOUD.subs || []).filter(x => x.class_id === selected.id && ['mid','cat','exam'].includes(x.part) && x.submitted_by) : [];
     const unlockRows = submitted.map(x => {
       const subject = selected.subjects.find(q => q.id === x.subject_id);
       if (!subject) return '';
       return `<tr><td>${esc(subject.name)}</td><td>Term ${x.term}</td><td>${esc(PART_LABEL[x.part] || x.part)}</td><td><button class="small" data-act="unlockSub" data-c="${x.class_id}" data-s="${x.subject_id}" data-t="${x.term}" data-p="${x.part}">🔓 Unlock for teacher</button></td></tr>`;
     }).join('');
-    return `<div class="panel"><h2>Classes &amp; learners</h2><p class="muted">View learners across the school. You may correct learner names only; other learner details, marks and class membership are read-only.</p><div class="row"><label style="display:block;max-width:560px;flex:1">Search learner by name or ID number<input id="adminLearnerSearch" type="search" autocomplete="off" placeholder="Start typing a learner's name or ID…" value="${esc(ui.searchLearner || '')}"></label></div><div id="adminLearnerSearchResults">${staffLearnerSearchResults()}</div></div>
-    <div class="panel"><h3>View a specific class</h3><label style="display:block;max-width:560px">Select class<select id="staffClassSelect"><option value="">Select a class</option>${classes.map(c => `<option value="${esc(c.id)}" ${selected && c.id === selected.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-    ${selected ? `<h3>${esc(selected.name)} · ${learners.length} learners</h3>${learners.length ? `<div class="tablewrap"><table><thead><tr><th>#</th><th class="l">Learner name</th></tr></thead><tbody>${learners.map((st,i)=>`<tr><td>${i+1}</td><td class="l">${esc(st.name)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No learners are registered in this class.</p>'}` : '<p class="muted">No classes are available for this academic year.</p>'}</div>
+    return `<div class="panel"><h2>Classes &amp; learners</h2><p class="muted">Choose a class to view and search its learners. Edit learner names only from the learner’s own class list. Whole-school search below only helps you locate and open the correct class.</p>
+    <label style="display:block;max-width:560px">Select class<select id="staffClassSelect"><option value="">Select a class</option>${classes.map(c => `<option value="${esc(c.id)}" ${selected && c.id === selected.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+    ${selected ? `<h3>${esc(selected.name)} · ${learners.length} of ${allLearners.length} learners</h3><label style="display:block;max-width:560px">Search within ${esc(selected.name)}<input id="staffClassSearch" type="search" autocomplete="off" placeholder="Find a learner in this class…" value="${esc(ui.staffClassSearch || '')}"></label><div class="row actions"><button class="b-pdf" data-act="pdfRoster">⬇ Download class list (PDF)</button><button class="b-xls" data-act="xlsxRoster">⬇ Download class list (Excel)</button></div>${allLearners.length ? `<div class="tablewrap"><table><thead><tr><th>#</th><th class="l">Learner name (editable)</th></tr></thead><tbody id="staffClassLearnerRows">${staffClassLearnerRows(learners)}</tbody></table></div>${learners.length ? '' : '<p class="muted">No learners in this class match your search.</p>'}` : '<p class="muted">No learners are registered in this class.</p>'}` : '<p class="muted">No classes are available for this academic year.</p>'}</div>
+    <div class="panel"><h3>Search across the whole school</h3><label style="display:block;max-width:560px">Learner name or ID number<input id="staffGlobalSearch" type="search" autocomplete="off" placeholder="Search all classes…" value="${esc(ui.staffGlobalSearch || '')}"></label><div id="staffGlobalSearchResults">${staffLearnerSearchResults()}</div></div>
     ${selected && CLOUD.subsOk ? `<div class="panel"><h3>Submitted assessments · ${esc(selected.name)}</h3><p class="muted">Staff can unlock assessments submitted by teachers so the teacher can correct them. Staff cannot enter or edit marks. Administrator locks remain protected.</p>${unlockRows ? `<div class="tablewrap"><table><thead><tr><th>Subject</th><th>Term</th><th>Assessment</th><th></th></tr></thead><tbody>${unlockRows}</tbody></table></div>` : '<p class="muted">There are no submitted assessments in this class. Staff can unlock teacher submissions only; administrator locks remain protected by Supabase.</p>'}</div>` : ''}`;
   }
   const y = Y(), cls = curClass(), term = DB.current.term;
@@ -1976,7 +1982,7 @@ function viewClasses() {
 
 /* ---------- selected-class learner register exports ---------- */
 function rosterModel() {
-  const cls = curClass(); if (!cls) return null;
+  const cls = isStaff() ? orderedClasses(DB.current.year).find(c => c.id === ui.staffClassId) : curClass(); if (!cls) return null;
   return { cls, year: DB.current.year, term: DB.current.term,
     students: orderStudents(studentsOf(cls.id), 'custom', cls.id) };
 }
@@ -2856,6 +2862,14 @@ document.addEventListener('click', async e => {
   if (act === 'notifRead') { await markNotificationRead(id); return; }
   if (act === 'notifReadAll') { for (const n of myUnreadNotifications()) { const r = await CLOUD.sb.from('notification_reads').upsert({notification_id:n.id,user_id:CLOUD.user.id,read_at:new Date().toISOString()},{onConflict:'notification_id,user_id'}); if (r.error) { await say(r.error.message); return; } } await loadNotifications(); render(); return; }
   if (act === 'notifDelete' && isAdmin()) { if (!await ask('Delete this notification for everyone?',{ok:'Delete',danger:true})) return; const r=await CLOUD.sb.from('notifications').delete().eq('id',id); if(r.error){await say(r.error.message);return;} await loadNotifications(); render(); return; }
+  if (act === 'openStaffClass' && isStaff()) {
+    const targetClass = orderedClasses(DB.current.year).find(c => c.id === b.dataset.cid);
+    if (!targetClass) { await say('The learner’s class could not be found in the selected academic year.'); return; }
+    ui.staffClassId = targetClass.id;
+    ui.staffClassSearch = '';
+    render();
+    return;
+  }
   if (act === 'openLearner' && isAdmin()) {
     const learner = Y().students.find(st => st.id === id);
     if (!learner) { await say('This learner could not be found in the selected academic year.'); return; }
@@ -3226,10 +3240,28 @@ function applyLiveFilter() {
 }
 document.addEventListener('input', e => {
   const el = e.target;
-  if (el.id === 'adminLearnerSearch' && (isAdmin() || isStaff()) && ui.tab === 'classes') {
+  if (el.id === 'adminLearnerSearch' && isAdmin() && ui.tab === 'classes') {
     ui.searchLearner = el.value;
     const results = document.getElementById('adminLearnerSearchResults');
-    if (results) results.innerHTML = isStaff() ? staffLearnerSearchResults() : adminLearnerSearchResults();
+    if (results) results.innerHTML = adminLearnerSearchResults();
+    return;
+  }
+  if (el.id === 'staffGlobalSearch' && isStaff() && ui.tab === 'classes') {
+    ui.staffGlobalSearch = el.value;
+    const results = document.getElementById('staffGlobalSearchResults');
+    if (results) results.innerHTML = staffLearnerSearchResults();
+    return;
+  }
+  if (el.id === 'staffClassSearch' && isStaff() && ui.tab === 'classes') {
+    ui.staffClassSearch = el.value;
+    const cls = orderedClasses(DB.current.year).find(c => c.id === ui.staffClassId);
+    const all = cls ? orderStudents(studentsOf(cls.id), 'custom', cls.id) : [];
+    const q = String(ui.staffClassSearch || '').trim().toLowerCase();
+    const matches = q ? all.filter(st => String(st.name || '').toLowerCase().includes(q) || String(st.idno || '').toLowerCase().includes(q)) : all;
+    const rows = document.getElementById('staffClassLearnerRows');
+    if (rows) rows.innerHTML = staffClassLearnerRows(matches);
+    const table = rows && rows.closest('.tablewrap');
+    if (table) table.previousElementSibling && (table.previousElementSibling.textContent = `${matches.length} matching learners`);
     return;
   }
   if (el.dataset && el.dataset.f === 'q') { ui.q[ui.tab] = el.value; applyLiveFilter(); }
