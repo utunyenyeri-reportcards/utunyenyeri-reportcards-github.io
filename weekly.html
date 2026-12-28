@@ -1690,7 +1690,11 @@ function makeWeeklyResultsPDF(res) {
   const pg = doc.addPage(PW, PH), n = res.subs.length, rows = res.list.length;
   const topH = 112, rowH = Math.max(3.8, Math.min(11, (PH - M * 2 - topH - 28) / (rows + 1)));
   const fs = Math.max(3.8, Math.min(7.2, rowH * 0.66));
-  const nameW = Math.min(145, Math.max(92, Wd * 0.31)), posW = 30, totalW = 48, avgW = 43;
+  const longestLearnerName = res.list.reduce((longest, learner) =>
+    Math.max(longest, textW(learner.st.name || '', 'H', fs)), 0);
+  // Fit this column to the actual learner names in the selected class.
+  const nameW = Math.min(Wd * 0.34, Math.max(58, longestLearnerName + 10));
+  const posW = 30, totalW = 48, avgW = 43;
   const subW = Math.max(24, (Wd - nameW - posW - totalW - avgW) / Math.max(1, n));
   const x0 = M, xPos = x0, xName = xPos + posW, xSub = xName + nameW, xTot = xSub + n * subW, xAvg = xTot + totalW;
   pg.rect(M, 18, Wd, 4, {fill:'0.06 0.30 0.55', lw:0});
