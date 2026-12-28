@@ -1073,7 +1073,7 @@ body.dark-theme .notif-item{background:#142238;border-color:#34445d;color:#e8eef
    <div class="ctl">
     <label>Academic year <select id="selYear"></select></label>
     <label>Term <select id="selTerm"><option value="1">Term 1</option><option value="2">Term 2</option><option value="3">Term 3</option></select></label>
-    <label>Week <select id="selWeek"><option value="1">Week 1</option><option value="2">Week 2</option><option value="3">Week 3</option><option value="4">Week 4</option><option value="5">Week 5</option><option value="6">Week 6</option><option value="7">Week 7</option><option value="8">Week 8</option><option value="9">Week 9</option><option value="10">Week 10</option><option value="11">Week 11</option><option value="12">Week 12</option><option value="13">Week 13</option><option value="14">Week 14</option><option value="15">Week 15</option></select></label>
+    <label id="weekPickerLabel">Week <select id="selWeek"><option value="1">Week 1</option><option value="2">Week 2</option><option value="3">Week 3</option><option value="4">Week 4</option><option value="5">Week 5</option><option value="6">Week 6</option><option value="7">Week 7</option><option value="8">Week 8</option><option value="9">Week 9</option><option value="10">Week 10</option><option value="11">Week 11</option><option value="12">Week 12</option><option value="13">Week 13</option><option value="14">Week 14</option><option value="15">Week 15</option></select></label>
     <label>Class <select id="selClass"></select></label>
     <button class="ghost" data-act="refresh" type="button">↻ Refresh</button><span id="saveStatus"></span><span id="acct"></span>
    </div>
@@ -1084,6 +1084,7 @@ body.dark-theme .notif-item{background:#142238;border-color:#34445d;color:#e8eef
    <button data-tab="results"><span class="ic">🏆</span>Results</button>
    <button data-tab="cards"><span class="ic">📄</span>Report cards</button>
    <button data-tab="classAccess" id="weeklyClassAccessTab" hidden><span class="ic">🏫</span>Class access</button>
+   <button data-tab="weekSettings" id="weeklySettingsTab" hidden><span class="ic">⚙️</span>Weekly Test Settings</button>
   </nav>
  </div>
 </header>
@@ -1120,7 +1121,7 @@ function cardFromModel(m) {
    <tr><td><b>Class:</b> ${esc(m.clsName)}</td><td><b>N. Students:</b> ${m.N}</td></tr></table>
   <table class="tb"><thead>${head}</thead><tbody>${body}${sums}</tbody></table>
   ${cardNote(m) ? `<p class="inc">${esc(cardNote(m))}</p>` : ''}
-  <div class="foot"><div class="obs">Observations<textarea rows="3" data-f="cmt" data-st="${m.st.id}" data-who="teacher" ${isStaff() ? 'readonly' : ''}>${esc(m.obs)}</textarea></div><div class="tsig">Teacher Signature</div><div class="psig">Parent Signature</div></div></div>`;
+  <div class="foot"><div class="obs">Observations<textarea rows="3" data-f="cmt" data-st="${m.st.id}" data-who="teacher" ${(isStaff() || (role() === 'teacher' && !W.weekOpen)) ? 'readonly' : ''}>${esc(m.obs)}</textarea></div><div class="tsig">Teacher Signature</div><div class="psig">Parent Signature</div></div></div>`;
 }
 function download(name, text, type) {
   const a = document.createElement('a');
@@ -1461,7 +1462,7 @@ const ordinal = n => ['', '1st', '2nd', '3rd'][n] || n + 'th';
    Separate from the main report card. It only READS the school details, years, classes, learners and
    teacher assignments. Everything it saves goes into tables whose names start with "weekly_". */
 const W = { sb: null, user: null, profile: null, assign: [], classAccess: [], school: {}, years: [], classes: [], students: [],
-  tests: {}, marks: {}, comments: {}, pass: 50, loaded: '', seq: 0, queue: Promise.resolve(), pending: 0, failed: false };
+  tests: {}, marks: {}, comments: {}, pass: 50, activeWeek: 1, weekOpen: true, loaded: '', seq: 0, queue: Promise.resolve(), pending: 0, failed: false };
 const ui = { tab: 'marks', year: null, term: 1, week: 1, classId: null, perPage: '1', rcStudent: 'all', q: '' };
 let DB = { school: {} };
 const role = () => W.profile && W.profile.role;
@@ -1506,9 +1507,12 @@ async function all(table, order, filter) {
 const scoped = q => q.eq('class_id', ui.classId).eq('term', ui.term).eq('week', ui.week);
 
 async function loadRoster() {
-  const [config, years, classes, students, assignments, classAccess] = await Promise.all([
+  const [config, years, classes, students, assignments, classAccess, weeklySettings] = await Promise.all([
     all('app_config', ['id']), all('academic_years', ['year']), all('classes', ['id']), all('students', ['id']),
-    all('assignments', ['class_id']), all('weekly_class_access', ['class_id'])]);
+    all('assignments', ['class_id']), all('weekly_class_access', ['class_id']), all('weekly_settings', ['id'])]);
+  W.activeWeek = Math.max(1, Math.min(15, Number(weeklySettings[0]?.active_week || 1)));
+  W.weekOpen = weeklySettings[0]?.weekly_open !== false;
+  if (role() === 'teacher') ui.week = W.activeWeek;
   W.school = Object.assign({ country: 'REPUBLIC OF RWANDA', ministry: 'MINISTRY OF EDUCATION', name: '', address: '', phone: '', logo: '' }, (config[0] || {}).school || {});
   DB = { school: W.school };
   W.classesAll = classes; W.students = students; W.assign = assignments; W.classAccess = classAccess;
@@ -1523,12 +1527,15 @@ function fixClass() {
   if (!cls()) ui.classId = W.classes[0] ? W.classes[0].id : null;
 }
 async function loadWeek() {
-  const seq = ++W.seq, key = [ui.classId, ui.term, ui.week].join('|');
-  W.loaded = ''; render();
   await W.queue;
   try {
-    const [set, tests, marks, comments] = await Promise.all([
-      all('weekly_settings', ['id']),
+    const set = await all('weekly_settings', ['id']);
+    W.activeWeek = Math.max(1, Math.min(15, Number(set[0]?.active_week || 1)));
+    W.weekOpen = set[0]?.weekly_open !== false;
+    if (role() === 'teacher') ui.week = W.activeWeek;
+    const seq = ++W.seq, key = [ui.classId, ui.term, ui.week].join('|');
+    W.loaded = ''; render();
+    const [tests, marks, comments] = await Promise.all([
       ui.classId ? all('weekly_tests', ['subject_id'], scoped) : [],
       ui.classId ? all('weekly_marks', ['student_id', 'subject_id'], scoped) : [],
       ui.classId ? all('weekly_comments', ['student_id'], scoped) : []]);
@@ -1538,7 +1545,7 @@ async function loadWeek() {
     W.marks = {}; marks.forEach(m => { W.marks[m.student_id + '|' + m.subject_id] = m; });
     W.comments = {}; comments.forEach(c => { W.comments[c.student_id] = c.teacher || ''; });
     W.loaded = key; render();
-  } catch (e) { if (seq === W.seq) fatal(e); }
+  } catch (e) { fatal(e); }
 }
 function fatal(e) {
   const m = friendly(e);
@@ -1644,6 +1651,7 @@ function weekModel(x, res) {
 /* ---------- views ---------- */
 const panel = h => '<div class="panel">' + h + '</div>';
 function lockPanel(vs) {
+  if (role() === 'teacher' && !W.weekOpen) return '';
   const tested = vs.filter(s => testOf(s.id) && studs().some(st => hasEntry(markOf(st.id, s.id))));
   if (isBoss()) {
     if (!tested.length) return '';
@@ -1667,7 +1675,7 @@ function viewMarks() {
     return '<th>' + esc(s.name) + (locked(s.id) ? ' 🔒' : '') + maximum + '</th>';
   }).join('');
   const body = list.map((st, r) => '<tr data-name="' + esc((st.name + ' ' + (st.idno || '')).toLowerCase()) + '"><td>' + (r + 1) + '</td><td class="l">' + esc(st.name) + '</td>' + vs.map((s, c) => {
-    const m = markOf(st.id, s.id) || {}, dis = !canWrite(s.id) || !testOf(s.id) || (locked(s.id) && !isBoss()) ? ' disabled' : '';
+    const m = markOf(st.id, s.id) || {}, dis = !canWrite(s.id) || !testOf(s.id) || (role() === 'teacher' && !W.weekOpen) || (locked(s.id) && !isBoss()) ? ' disabled' : '';
     return '<td><div class="mark-cell"><input class="mk" inputmode="decimal" data-f="mark" data-r="' + r + '" data-c="' + c + '" data-st="' + esc(st.id) + '" data-s="' + esc(s.id) + '" value="' + (m.score === null || m.score === undefined ? '' : +m.score) + '"' + dis + '>'
       + '<select class="wk-st" data-f="st" data-st="' + esc(st.id) + '" data-s="' + esc(s.id) + '" aria-label="Missed or transferred" title="Missed or sent to other school"' + dis + '><option value="">⋯</option><option value="missed"' + (m.status === 'missed' ? ' selected' : '') + '>Missed</option><option value="transferred"' + (m.status === 'transferred' ? ' selected' : '') + '>Transferred</option></select></div></td>';
   }).join('') + '</tr>').join('');
@@ -1737,8 +1745,19 @@ function viewCards() {
     + (missing.length ? '<div class="logoprompt">Not on these cards, because no marks are entered this week: ' + esc(missing.map(s => s.name).join(', ')) + '.</div>' : '') + '</div>'
     + '<div class="cards ' + (ui.perPage === 'two' || ui.perPage === '2' ? 'two' : ui.perPage === '2land' ? 'two-land' : ui.perPage === 'a5' ? 'a5' : '') + '">' + chosen.map(x => cardFromModel(weekModel(x, res))).join('') + '</div>';
 }
+function viewWeekSettings() {
+  if (!isBoss()) return panel('Only the administrator or staff can manage the active Weekly Test week.');
+  const opts = Array.from({length:15}, (_, i) => '<option value="' + (i + 1) + '"' + ((i + 1) === W.activeWeek ? ' selected' : '') + '>Week ' + (i + 1) + '</option>').join('');
+  return '<div class="panel"><h2>Weekly Test Settings</h2><p class="muted">Choose one active week for the entire school. Every teacher will automatically see this week only; teachers cannot select another week.</p>'
+    + '<div class="row" style="align-items:end;gap:14px;flex-wrap:wrap"><label>Active week for the whole school<select id="activeWeekChoice">' + opts + '</select></label>'
+    + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="weeklyEntryOpen"' + (W.weekOpen ? ' checked' : '') + '> Allow teachers to enter marks</label>'
+    + '<button data-act="saveWeekSettings">Save weekly settings</button></div>'
+    + '<p style="margin-top:14px"><b>Current status:</b> Week ' + W.activeWeek + ' is ' + (W.weekOpen ? '<span class="good">open for teacher entry</span>' : '<span class="muted">closed for teacher entry</span>') + '.</p>'
+    + '<p class="muted">Changing the active week does not delete or alter marks already saved in previous weeks. Administrators and staff can still select previous weeks to review or correct records.</p></div>';
+}
+
 function viewClassAccess() {
-  if (!isAdmin()) return panel('Only the administrator can manage Weekly Tests class access.');
+  if (!isBoss()) return panel('Only the administrator or staff can manage Weekly Tests class access.');
   const classes = (W.classesAll || []).slice().sort((a,b) => String(a.year).localeCompare(String(b.year)) || (a.sort || 0) - (b.sort || 0) || a.name.localeCompare(b.name));
   const rows = classes.map(c => {
     const enabled = classEnabled(c.id);
@@ -1752,18 +1771,26 @@ function viewClassAccess() {
 function render() {
   if (!W.profile) return;
   document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === ui.tab); });
-  const classAccessTab = $('weeklyClassAccessTab'); if (classAccessTab) classAccessTab.hidden = !isAdmin();
+  const classAccessTab = $('weeklyClassAccessTab'); if (classAccessTab) classAccessTab.hidden = !isBoss();
+  const settingsTab = $('weeklySettingsTab'); if (settingsTab) settingsTab.hidden = !isBoss();
+  const weekPicker = $('weekPickerLabel'); if (weekPicker) weekPicker.style.display = isBoss() ? '' : 'none';
   $('schoolTitle').textContent = W.school.name || 'Weekly Tests';
   $('selYear').innerHTML = W.years.map(y => '<option' + (y === ui.year ? ' selected' : '') + '>' + esc(y) + '</option>').join('');
   $('selTerm').value = String(ui.term); $('selWeek').value = String(ui.week);
+  if (role() === 'teacher') $('selWeek').value = String(W.activeWeek);
   $('selClass').innerHTML = W.classes.length ? W.classes.map(c => '<option value="' + esc(c.id) + '"' + (c.id === ui.classId ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') : '<option value="">(no classes)</option>';
   applyPaper();
-  if (ui.tab === 'classAccess' && isAdmin()) { $('view').innerHTML = viewClassAccess(); return; }
+  if (ui.tab === 'classAccess' && isBoss()) { $('view').innerHTML = viewClassAccess(); return; }
+  if (ui.tab === 'weekSettings' && isBoss()) { $('view').innerHTML = viewWeekSettings(); return; }
   if (!cls()) { $('view').innerHTML = panel('No class is available to you for this year. Classes and learners are added in the main report card system.'); return; }
   if (!W.loaded) { $('view').innerHTML = panel('Loading…'); return; }
   if (!studs().length) { $('view').innerHTML = panel('This class has no learners yet.'); return; }
   if (!visSubjects().length) { $('view').innerHTML = panel('You are not assigned to any subject of this class.'); return; }
   $('view').innerHTML = ui.tab === 'marks' ? viewMarks() : ui.tab === 'results' ? viewResults() : viewCards();
+  if (role() === 'teacher') {
+    const notice = '<div class="panel" style="border-left:4px solid ' + (W.weekOpen ? '#1b8f55' : '#c58a22') + ';margin-bottom:12px"><b>School active week: Week ' + W.activeWeek + '</b><div class="muted">' + (W.weekOpen ? 'You are working in the only week currently available for the whole school.' : 'Weekly Test entry is currently closed by the administrator or staff. You can review this week, but cannot enter or change marks.') + '</div></div>';
+    $('view').insertAdjacentHTML('afterbegin', notice);
+  }
 }
 
 /* ---------- events ---------- */
@@ -1771,7 +1798,7 @@ document.addEventListener('change', e => {
   const el = e.target, f = el.dataset.f;
   if (el.id === 'selYear') { ui.year = el.value; fixClass(); remember(); loadWeek(); return; }
   if (el.id === 'selTerm') { ui.term = +el.value; remember(); loadWeek(); return; }
-  if (el.id === 'selWeek') { ui.week = +el.value; remember(); loadWeek(); return; }
+  if (el.id === 'selWeek') { if (!isBoss()) { el.value = String(W.activeWeek); return; } ui.week = +el.value; remember(); loadWeek(); return; }
   if (el.id === 'selClass') { ui.classId = el.value; ui.rcStudent = 'all'; remember(); loadWeek(); return; }
   if (f === 'mark') {
     const sid = el.dataset.s, st = el.dataset.st, raw = el.value.trim().replace(',', '.'), v = num(raw), old = markOf(st, sid);
@@ -1788,7 +1815,7 @@ document.addEventListener('change', e => {
   else if (f === 'perPage') { ui.perPage = el.value; render(); }
   else if (f === 'pass') {
     const v = num(el.value); if (v === null || v < 0 || v > 100) { el.value = W.pass; say('The pass mark must be between 0 and 100.'); return; }
-    W.pass = v; send(async () => ok(await W.sb.from('weekly_settings').upsert({ id: 1, pass_pct: v }, { onConflict: 'id' }))); render();
+    W.pass = v; send(async () => ok(await W.sb.from('weekly_settings').upsert({ id: 1, pass_pct: v, active_week: W.activeWeek, weekly_open: W.weekOpen }, { onConflict: 'id' }))); render();
   } else if (f === 'cmt') {
     const row = { student_id: el.dataset.st, class_id: ui.classId, term: ui.term, week: ui.week, teacher: el.value };
     W.comments[row.student_id] = el.value;
@@ -1809,10 +1836,23 @@ document.addEventListener('keydown', e => {
   if (n) { n.focus(); n.select(); } else el.blur();
 });
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-tab]'); if (t) { ui.tab = t.dataset.tab; render(); return; }
+  const t = e.target.closest('[data-tab]'); if (t) { if ((t.dataset.tab === 'classAccess' || t.dataset.tab === 'weekSettings') && !isBoss()) return; ui.tab = t.dataset.tab; render(); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
-  if (act === 'toggleClassAccess' && isAdmin()) {
+  if (act === 'saveWeekSettings' && isBoss()) {
+    const active_week = Number($('activeWeekChoice')?.value), weekly_open = !!$('weeklyEntryOpen')?.checked;
+    if (!Number.isInteger(active_week) || active_week < 1 || active_week > 15) { await say('Choose a valid week from 1 to 15.'); return; }
+    const current = await W.sb.from('weekly_settings').select('pass_pct').eq('id', 1).maybeSingle();
+    if (current.error) { await say('Could not read Weekly Test settings: ' + friendly(current.error)); return; }
+    const r = await W.sb.from('weekly_settings').upsert({ id: 1, pass_pct: current.data?.pass_pct ?? W.pass, active_week, weekly_open }, { onConflict: 'id' });
+    if (r.error) { await say('Could not save Weekly Test settings: ' + friendly(r.error)); return; }
+    W.activeWeek = active_week; W.weekOpen = weekly_open; ui.week = active_week; remember();
+    await loadWeek();
+    if (ui.tab === 'weekSettings') render();
+    await say('Weekly Test settings saved. Teachers will now see Week ' + active_week + (weekly_open ? ' and can enter marks.' : '. Entry is closed.'));
+    return;
+  }
+  if (act === 'toggleClassAccess' && isBoss()) {
     const class_id = String(b.dataset.class || ''), enabled = b.dataset.enabled !== 'true';
     const className = (W.classesAll || []).find(c => String(c.id) === class_id)?.name || class_id;
     if (!await ask((enabled ? 'Activate' : 'Deactivate') + ' Weekly Tests for ' + className + '? ' + (enabled ? 'All teachers who already teach this class will gain access to their assigned subjects.' : 'Teachers will no longer be able to enter marks for this class.') , { ok: enabled ? 'Activate' : 'Deactivate', danger: !enabled })) return;
