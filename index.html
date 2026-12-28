@@ -301,6 +301,11 @@ input.mk:focus{background:#fffbe6}
 .yc .ytb tr.obs textarea{display:block;width:100%;border:none;resize:none;font:inherit;padding:1px 2px;background:transparent;border-radius:0}
 .yc .verdict{display:grid;grid-template-columns:1fr 1fr;border:1px solid #000;border-top:0;padding:8px 16px;min-height:80px;font-size:12px}
 .yc .vopts{margin:8px 0 0 70px;line-height:1.7}
+.yc .jury-choice{display:flex;align-items:center;gap:8px;line-height:1.7;cursor:pointer;width:max-content;max-width:100%}
+.yc .jury-check{appearance:none;-webkit-appearance:none;width:11px;height:11px;border:1px solid #000;border-radius:0;margin:0;display:inline-grid;place-content:center;cursor:pointer;flex:0 0 11px;background:#fff}
+.yc .jury-check:checked:after{content:'✓';font:700 11px/9px Arial,sans-serif;color:#000}
+.yc .jury-auto{margin-left:10px;padding:2px 6px;font-size:10px;line-height:1.2}
+@media print{.yc .jury-auto{display:none!important}}
 .yc .bx{display:inline-block;width:10px;height:10px;border:1px solid #000;margin-right:8px;vertical-align:-1px;font:700 11px/9px Arial,sans-serif;font-style:normal;text-align:center;overflow:visible}
 .yc .vr{padding-top:18px}.yc .vr .hs{margin-top:26px}
 @media print{
@@ -1281,7 +1286,7 @@ function normalize(o) {
   o.settings.passPct = Number.isFinite(passPct) && passPct >= 0 && passPct <= 100 ? passPct : d.settings.passPct;
   if (bandsError(o.settings.bands)) o.settings.bands = d.settings.bands;
   o.years = o.years || {};
-  Object.values(o.years).forEach(y => { y.classes = y.classes || []; y.students = y.students || []; y.marks = y.marks || {}; y.comments = y.comments || {}; });
+  Object.values(o.years).forEach(y => { y.classes = y.classes || []; y.students = y.students || []; y.marks = y.marks || {}; y.comments = y.comments || {}; y.juryVerdicts = y.juryVerdicts || {}; });
   o.current = Object.assign(d.current, o.current || {});
   o.current.term = [1, 2, 3].includes(Number(o.current.term)) ? Number(o.current.term) : 1;
   if (o.lastBackup === undefined) o.lastBackup = null;
@@ -1308,7 +1313,7 @@ function save() {
 }
 if (!Object.keys(DB.years).length) {
   const y = String(new Date().getFullYear());
-  DB.years[y] = { classes: [], students: [], marks: {}, comments: {} };
+  DB.years[y] = { classes: [], students: [], marks: {}, comments: {}, juryVerdicts: {} };
   DB.current.year = y;
 }
 if (!DB.years[DB.current.year]) DB.current.year = Object.keys(DB.years).sort().pop();
@@ -1811,9 +1816,13 @@ function cardModel(x, cls, scope, term, ctx) {
       [cT('Rank of: ' + ctx.main.n, 2), cRank(ctx.main, st.id, 2)]
     ];
   }
+  const juryOverrides = Y().juryVerdicts || {};
+  const juryOverridden = scope === 'year' && Object.prototype.hasOwnProperty.call(juryOverrides, st.id);
+  const autoJuryVerdict = scope === 'year' ? juryVerdict(s.avg) : '';
+  const effectiveJuryVerdict = juryOverridden ? juryOverrides[st.id] : autoJuryVerdict;
   return {
     st, school: { country: sch.country || '', name: (sch.name || '').toUpperCase(), address: (sch.address || '').toUpperCase(), phone: sch.phone || '', ministry: sch.ministry || '', place: sch.place || '' },
-    kind: scope === 'year' ? 'year' : 'std', ysums, verdict: scope === 'year' ? juryVerdict(s.avg) : '',
+    kind: scope === 'year' ? 'year' : 'std', ysums, verdict: scope === 'year' ? effectiveJuryVerdict : '', autoVerdict: autoJuryVerdict, verdictOverridden: juryOverridden,
     year: DB.current.year, period: scope === 'year' ? 'Whole year' : ordinal(term) + ' Term', logo: sch.logo || '',
     title: scope === 'year' ? 'PROGRESSIVE SCHOOL REPORT' : 'REPORT CARD' + ({ mid: ' – MIDTERM', cat: ' – CAT', exam: ' – END-OF-TERM EXAM', term: '' }[scope]),
     clsName: cls.name, N: ctx.N, born: fmtDate(st.dob), pob: st.pob || '', idno: st.idno || '', conduct: cm.conduct || '', obs: cm.teacher || '', obsT: ['1', '2', '3'].map(k => (((Y().comments[st.id] || {})[k]) || {}).teacher || ''),
@@ -1846,7 +1855,7 @@ function yearHTML(m) {
    <div></div><div><b>School Year:</b> ${esc(m.year)}</div></div>
   <table class="ytb">${colgroup}<thead>${head}</thead><tbody>${body}${sumRows}</tbody></table>
   ${cardNote(m) ? `<p class="inc">${esc(cardNote(m))}${m.incomplete ? ' Annual points count only assessment components with marks entered.' : ''}</p>` : ''}
-  <div class="verdict"><div><b>VERDICT OF THE JURY</b><div class="vopts"><div><i class="bx">${m.verdict === 'P' ? '✓' : ''}</i>Promoted</div><div><i class="bx">${m.verdict === 'R' ? '✓' : ''}</i>Advised to repeat</div></div></div>
+  <div class="verdict"><div><b>VERDICT OF THE JURY</b>${isAdmin() ? `<button type="button" class="jury-auto noprint" data-act="juryAuto" data-id="${m.st.id}" ${m.verdictOverridden ? '' : 'hidden'}>Use automatic condition</button>` : ''}<div class="vopts">${isAdmin() ? `<label class="jury-choice"><input type="checkbox" class="jury-check" data-f="juryVerdict" data-st="${m.st.id}" data-value="P" ${m.verdict === 'P' ? 'checked' : ''}>Promoted</label><label class="jury-choice"><input type="checkbox" class="jury-check" data-f="juryVerdict" data-st="${m.st.id}" data-value="R" ${m.verdict === 'R' ? 'checked' : ''}>Advised to repeat</label>` : `<div><i class="bx">${m.verdict === 'P' ? '✓' : ''}</i>Promoted</div><div><i class="bx">${m.verdict === 'R' ? '✓' : ''}</i>Advised to repeat</div>`}</div></div>
    <div class="vr"><div>${esc(yDone(m))}</div><div class="hs">Head of the School</div></div></div></div>`;
 }
 function cardFromModel(m) {
@@ -2138,7 +2147,7 @@ async function newYear(preset) {
   const name = (preset || (await askText('Name of the new academic year (for example ' + (guess || '2027') + '):', guess)) || '').trim();
   if (!name) return;
   if (DB.years[name]) { if (await ask('The year ' + name + ' already exists. Switch to it?', { ok: 'Switch to ' + name, danger: false })) { DB.current.year = name; DB.current.classId = null; save(); render(); } return; }
-  const ny = { classes: [], students: [], marks: {}, comments: {} };
+  const ny = { classes: [], students: [], marks: {}, comments: {}, juryVerdicts: {} };
   if (Y().classes.length && await ask('Copy the classes and subjects of ' + cur + ' into ' + name + '?\n(No marks are copied.)', { ok: 'Yes, copy them', cancel: 'No, start empty', danger: false })) {
     const map = {};
     Y().classes.forEach(c => { const id = uid(); map[c.id] = id; ny.classes.push({ id, name: c.name, subjects: c.subjects.map(s => JSON.parse(JSON.stringify(Object.assign({}, s, { id: uid() })))) }); });
@@ -2920,6 +2929,11 @@ document.addEventListener('click', async e => {
     case 'renameYear': await renameYear(); break;
     case 'deleteYear': await deleteYear(); break;
     case 'setActivePeriod': await setSchoolActivePeriod(); break;
+    case 'juryAuto': {
+      if (!isAdmin() || ui.rcScope !== 'year') break;
+      if (y.juryVerdicts) delete y.juryVerdicts[id];
+      save(); render(); break;
+    }
     case 'markStatus': {
       const cls = curClass(), sid = b.dataset.st, sjid = b.dataset.sj, part = b.dataset.part, term = DB.current.term;
       const subj = cls && cls.subjects.find(x => x.id === sjid), learner = Y().students.find(x => x.id === sid);
@@ -2964,7 +2978,7 @@ document.addEventListener('click', async e => {
     case 'delClass': {
       const c = y.classes.find(c => c.id === id), k = y.students.filter(s => s.classId === id);
       if (!await ask(`Delete class ${c.name}${k.length ? ' together with its ' + k.length + ' learners and ALL their marks' : ''}? This cannot be undone.`)) return;
-      k.forEach(s => { delete y.marks[s.id]; delete y.comments[s.id]; });
+      k.forEach(s => { delete y.marks[s.id]; delete y.comments[s.id]; if (y.juryVerdicts) delete y.juryVerdicts[s.id]; });
       y.students = y.students.filter(s => s.classId !== id); y.classes = y.classes.filter(c => c.id !== id); save(); render(); break; }
     case 'addSubj': {
       const n = $('newSubj').value.trim(), c = curClass(); if (!n || !c) return;
@@ -3001,13 +3015,13 @@ document.addEventListener('click', async e => {
       const typed = await askText('To confirm, type the name of the class (' + c.name + '):', '');
       if (typed === null || typed === undefined) return;
       if (String(typed).trim().toLowerCase() !== c.name.trim().toLowerCase()) { await say('The name did not match, so nothing was removed.'); return; }
-      k.forEach(x => { delete y.marks[x.id]; delete y.comments[x.id]; }); y.students = y.students.filter(x => x.classId !== c.id);
+      k.forEach(x => { delete y.marks[x.id]; delete y.comments[x.id]; if (y.juryVerdicts) delete y.juryVerdicts[x.id]; }); y.students = y.students.filter(x => x.classId !== c.id);
       if (DB.settings.order) delete DB.settings.order[c.id];
       ui.arr = null; save(); render(); await say('All learners of ' + c.name + ' were removed. You can add new ones with “Add these learners”.'); break; }
     case 'delStudent': {
       const s = y.students.find(s => s.id === id);
       if (!await ask('Remove ' + s.name + ' and all their marks for ' + DB.current.year + '?')) return;
-      delete y.marks[id]; delete y.comments[id]; y.students = y.students.filter(s => s.id !== id); save(); render(); break; }
+      delete y.marks[id]; delete y.comments[id]; if (y.juryVerdicts) delete y.juryVerdicts[id]; y.students = y.students.filter(s => s.id !== id); save(); render(); break; }
     case 'moveSubj': {
       const c = curClass(), i = c.subjects.findIndex(s => s.id === id), j = i + (+b.dataset.d);
       if (i < 0 || j < 0 || j >= c.subjects.length) return;
@@ -3059,6 +3073,13 @@ document.addEventListener('change', async e => {
     case 'rcScope': ui.rcScope = el.value; render(); break;
     case 'rcStudent': ui.rcStudent = el.value; render(); break;
     case 'cmt': { const k = el.dataset.key || commentKey(ui.rcScope); const c = y.comments[el.dataset.st] = y.comments[el.dataset.st] || {}; (c[k] = c[k] || {})[el.dataset.who] = el.value; save(); break; }
+    case 'juryVerdict': {
+      if (!isAdmin() || ui.rcScope !== 'year') { render(); break; }
+      const sid = el.dataset.st, verdicts = y.juryVerdicts = y.juryVerdicts || {};
+      // A checked box selects that verdict; unchecking it records a deliberate blank override.
+      verdicts[sid] = el.checked ? el.dataset.value : '';
+      save(); render(); break;
+    }
     case 'subj': {
       const cl = curClass(), s = cl.subjects.find(s => s.id === el.dataset.id), k = el.dataset.k, term = DB.current.term;
       if (k === 'name') { const v = el.value.trim(); if (!v) { el.value = s.name; return; } if (cl.subjects.some(x => x.id !== s.id && x.name.trim().toLowerCase() === v.toLowerCase())) { el.value = s.name; await say('This subject already exists in the class.'); return; } s.name = v; save(); render(); break; }
@@ -3377,7 +3398,7 @@ function friendly(e) {
 }
 
 /* ---------- rows <-> app data ---------- */
-const rowKey = (t, r) => t + '|' + (t === 'marks' ? [r.student_id, r.subject_id, r.term] : t === 'comments' ? [r.student_id, r.key] : t === 'academic_years' ? [r.year] : t === 'app_config' ? [1] : [r.id]).join('|');
+const rowKey = (t, r) => t + '|' + (t === 'marks' ? [r.student_id, r.subject_id, r.term] : t === 'comments' ? [r.student_id, r.key] : t === 'jury_verdict_overrides' ? [r.student_id, r.academic_year] : t === 'academic_years' ? [r.year] : t === 'app_config' ? [1] : [r.id]).join('|');
 function snapshot() {
   const m = new Map(), adm = isAdmin(), add = (t, r) => m.set(rowKey(t, r), { t, r, j: JSON.stringify(r) });
   if (adm) add('app_config', { id: 1, school: DB.school, settings: DB.settings });
@@ -3408,6 +3429,10 @@ function snapshot() {
         add('comments', { student_id: sid, key: k, teacher: c.teacher || '', conduct: c.conduct || '' });
       });
     });
+    if (adm) Object.keys(Yd.juryVerdicts || {}).forEach(sid => {
+      if (!stClass[sid]) return;
+      add('jury_verdict_overrides', { student_id: sid, academic_year: yr, verdict: Yd.juryVerdicts[sid], updated_by: CLOUD.user?.id || null });
+    });
   });
   return m;
 }
@@ -3415,7 +3440,7 @@ function cloudBuild(rows, forceActivePeriod) {
   const o = defaults();
   const cfg = rows.config[0];
   if (cfg) { o.school = Object.assign(o.school, cfg.school || {}); o.settings = Object.assign(o.settings, cfg.settings || {}); }
-  const years = {}; rows.years.forEach(r => { years[r.year] = { classes: [], students: [], marks: {}, comments: {} }; });
+  const years = {}; rows.years.forEach(r => { years[r.year] = { classes: [], students: [], marks: {}, comments: {}, juryVerdicts: {} }; });
   const cy = {};
   rows.classes.slice().sort((a, b) => ((a.sort || 0) - (b.sort || 0)) || String(a.name).localeCompare(String(b.name))).forEach(c => { if (!years[c.year]) return; cy[c.id] = c.year; years[c.year].classes.push({ id: c.id, name: c.name, subjects: c.subjects || [] }); });
   const sy = {};
@@ -3426,11 +3451,12 @@ function cloudBuild(rows, forceActivePeriod) {
     const mk = years[yr].marks; ((mk[m.student_id] = mk[m.student_id] || {})[m.subject_id] = mk[m.student_id][m.subject_id] || {})[m.term] = e;
   });
   rows.comments.forEach(c => { const yr = sy[c.student_id]; if (!yr) return; const cm = years[yr].comments; (cm[c.student_id] = cm[c.student_id] || {})[c.key] = { teacher: c.teacher || '', conduct: c.conduct || '' }; });
+  (rows.juryOverrides || []).forEach(v => { const yr = v.academic_year; if (!years[yr]) years[yr] = { classes: [], students: [], marks: {}, comments: {}, juryVerdicts: {} }; years[yr].juryVerdicts = years[yr].juryVerdicts || {}; years[yr].juryVerdicts[v.student_id] = v.verdict; });
   const activePeriod = rows.activePeriod && rows.activePeriod[0] ? rows.activePeriod[0] : null;
   CLOUD.activePeriod = activePeriod;
   if (!isAdmin()) Object.keys(years).forEach(y => { if (!years[y].classes.length) delete years[y]; });
-  if (activePeriod && !years[activePeriod.academic_year]) years[activePeriod.academic_year] = { classes: [], students: [], marks: {}, comments: {} };
-  if (!Object.keys(years).length) years[String(new Date().getFullYear())] = { classes: [], students: [], marks: {}, comments: {} };
+  if (activePeriod && !years[activePeriod.academic_year]) years[activePeriod.academic_year] = { classes: [], students: [], marks: {}, comments: {}, juryVerdicts: {} };
+  if (!Object.keys(years).length) years[String(new Date().getFullYear())] = { classes: [], students: [], marks: {}, comments: {}, juryVerdicts: {} };
   o.years = years;
   let saved = null; try { saved = JSON.parse(localStorage.getItem(uiKey()) || 'null'); } catch (e) {}
   if (saved) o.current = Object.assign(o.current, { year: saved.year, term: saved.term, classId: saved.classId });
@@ -3439,7 +3465,7 @@ function cloudBuild(rows, forceActivePeriod) {
   if (activePeriod && (forceActivePeriod || (!isAdmin() && !isStaff()))) {
     DB.current.year = activePeriod.academic_year;
     DB.current.term = Number(activePeriod.term);
-    if (!DB.years[DB.current.year]) DB.years[DB.current.year] = { classes: [], students: [], marks: {}, comments: {} };
+    if (!DB.years[DB.current.year]) DB.years[DB.current.year] = { classes: [], students: [], marks: {}, comments: {}, juryVerdicts: {} };
   }
   fixClass();
 }
@@ -3506,9 +3532,9 @@ async function fetchAll(t, order) {
 }
 async function loadRows() {
   const adm = isAdmin();
-  const [config, years, classes, students, marks, comments, assign, profiles, activePeriodResult] = await Promise.all([
+  const [config, years, classes, students, marks, comments, juryOverrides, assign, profiles, activePeriodResult] = await Promise.all([
     fetchAll('app_config', ['id']), fetchAll('academic_years', ['year']), fetchAll('classes', ['id']), fetchAll('students', ['id']),
-    fetchAll('marks', ['student_id', 'subject_id', 'term']), fetchAll('comments', ['student_id', 'key']), fetchAll('assignments', ['id']),
+    fetchAll('marks', ['student_id', 'subject_id', 'term']), fetchAll('comments', ['student_id', 'key']), fetchAll('jury_verdict_overrides', ['academic_year', 'student_id']), fetchAll('assignments', ['id']),
     adm ? fetchAll('profiles', ['created_at', 'id']) : Promise.resolve([]),
     CLOUD.sb.from('active_academic_period').select('*').eq('id', 1).maybeSingle()
   ]);
@@ -3517,11 +3543,11 @@ async function loadRows() {
   let subs = []; CLOUD.subsOk = true;
   try { subs = await fetchAll('submissions', ['class_id', 'subject_id', 'term', 'part']); }
   catch (e) { if (e && (e.code === '42P01' || e.code === 'PGRST205' || /submissions/.test(String(e.message || '')) && /not find|does not exist|schema cache/i.test(String(e.message || '')))) CLOUD.subsOk = false; else throw e; }
-  return { config, years, classes, students, marks, comments, assign, profiles, subs, activePeriod };
+  return { config, years, classes, students, marks, comments, juryOverrides, assign, profiles, subs, activePeriod };
 }
 async function cloudLoad(first) {
   const rows = await loadRows();
-  CLOUD.sig = JSON.stringify([rows.config, rows.years, rows.classes, rows.students, rows.marks, rows.comments, rows.assign, rows.profiles, rows.subs, rows.activePeriod]);
+  CLOUD.sig = JSON.stringify([rows.config, rows.years, rows.classes, rows.students, rows.marks, rows.comments, rows.juryOverrides, rows.assign, rows.profiles, rows.subs, rows.activePeriod]);
   CLOUD.profiles = rows.profiles; CLOUD.subs = rows.subs; CLOUD.allAssign = rows.assign; CLOUD.assign = rows.assign.filter(a => a.teacher_id === CLOUD.user.id);
   const empty = !rows.config.length && !rows.years.length;
   if (first && empty && isAdmin()) {
@@ -3546,7 +3572,7 @@ async function cloudReload(force) {
     const rows = await loadRows();
     try { await loadNotifications(); } catch (ne) {}
     try { const st = $('saveStatus'); if (st) st.title = 'Checked for other people’s changes at ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (e) {}
-    const sig = JSON.stringify([rows.config, rows.years, rows.classes, rows.students, rows.marks, rows.comments, rows.assign, rows.profiles, rows.subs, rows.activePeriod]);
+    const sig = JSON.stringify([rows.config, rows.years, rows.classes, rows.students, rows.marks, rows.comments, rows.juryOverrides, rows.assign, rows.profiles, rows.subs, rows.activePeriod]);
     CLOUD.profiles = rows.profiles; CLOUD.subs = rows.subs; CLOUD.allAssign = rows.assign; CLOUD.assign = rows.assign.filter(a => a.teacher_id === CLOUD.user.id);
     if (sig === CLOUD.sig && !force) return;
     if (CLOUD.dirty && !force) return;
@@ -3579,8 +3605,8 @@ async function setSchoolActivePeriod() {
 /* ---------- saving (only what changed is sent) ---------- */
 const chunk = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
 async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const it = items[i++]; await fn(it); } })); }
-const CONFLICT = { app_config: 'id', academic_years: 'year', classes: 'id', students: 'id', marks: 'student_id,subject_id,term', comments: 'student_id,key' };
-const T_ORDER = ['app_config', 'academic_years', 'classes', 'students', 'marks', 'comments'];
+const CONFLICT = { app_config: 'id', academic_years: 'year', classes: 'id', students: 'id', marks: 'student_id,subject_id,term', comments: 'student_id,key', jury_verdict_overrides: 'student_id,academic_year' };
+const T_ORDER = ['app_config', 'academic_years', 'classes', 'students', 'marks', 'comments', 'jury_verdict_overrides'];
 function setStatus(k) {
   const el = $('saveStatus'); if (!el) return;
   el.className = 'st-' + k;
@@ -3618,11 +3644,12 @@ async function cloudPush() {
       }
       const gone = { academic_years: new Set(), classes: new Set(), students: new Set() };
       del.forEach(([, v]) => { if (gone[v.t]) gone[v.t].add(v.t === 'academic_years' ? v.r.year : v.r.id); });
-      const needDel = del.filter(([, v]) => v.t === 'classes' ? !gone.academic_years.has(v.r.year) : v.t === 'students' ? !gone.classes.has(v.r.class_id) : (v.t === 'marks' || v.t === 'comments') ? !gone.students.has(v.r.student_id) : true);
-      for (const t of ['comments', 'marks', 'students', 'classes', 'academic_years']) {
+      const needDel = del.filter(([, v]) => v.t === 'classes' ? !gone.academic_years.has(v.r.year) : v.t === 'students' ? !gone.classes.has(v.r.class_id) : (v.t === 'marks' || v.t === 'comments' || v.t === 'jury_verdict_overrides') ? !gone.students.has(v.r.student_id) : true);
+      for (const t of ['jury_verdict_overrides', 'comments', 'marks', 'students', 'classes', 'academic_years']) {
         const rows = needDel.filter(([, v]) => v.t === t);
         if (t === 'marks') await pool(rows, 8, async ([k, v]) => { ok(await sb.from('marks').delete().eq('student_id', v.r.student_id).eq('subject_id', v.r.subject_id).eq('term', v.r.term)); CLOUD.last.delete(k); });
         else if (t === 'comments') await pool(rows, 8, async ([k, v]) => { ok(await sb.from('comments').delete().eq('student_id', v.r.student_id).eq('key', v.r.key)); CLOUD.last.delete(k); });
+        else if (t === 'jury_verdict_overrides') await pool(rows, 8, async ([k, v]) => { ok(await sb.from('jury_verdict_overrides').delete().eq('student_id', v.r.student_id).eq('academic_year', v.r.academic_year)); CLOUD.last.delete(k); });
         else for (const part of chunk(rows, 100)) { const col = t === 'academic_years' ? 'year' : 'id'; ok(await sb.from(t).delete().in(col, part.map(([, v]) => v.r[col]))); part.forEach(([k]) => CLOUD.last.delete(k)); }
       }
       // rows removed by cascade must not be deleted again later
@@ -3837,7 +3864,7 @@ async function cloudSignOut() {
   try { await CLOUD.sb.auth.signOut(); } catch (e) {}
   try { if (CLOUD.user) sessionStorage.removeItem('rcm_greet_' + CLOUD.user.id); } catch (e) {}
   CLOUD.user = null; CLOUD.profile = null; CLOUD.activePeriod = null; CLOUD.ready = false; CLOUD.dirty = false; CLOUD.assign = []; CLOUD.allAssign = []; CLOUD.subs = []; CLOUD.profiles = []; CLOUD.last = new Map();
-  DB = defaults(); DB.years[String(new Date().getFullYear())] = { classes: [], students: [], marks: {}, comments: {} }; DB.current.year = Object.keys(DB.years)[0];
+  DB = defaults(); DB.years[String(new Date().getFullYear())] = { classes: [], students: [], marks: {}, comments: {}, juryVerdicts: {} }; DB.current.year = Object.keys(DB.years)[0];
   $('view').innerHTML = ''; $('acct').innerHTML = ''; showWelcomePage();
 }
 /* message shown to a teacher each time he/she signs in (once per sign-in, not on every page refresh) */
@@ -3863,7 +3890,7 @@ async function afterLogin(user) {
 }
 async function cloudBoot() {
   CLOUD.legacy = hasData() ? JSON.parse(JSON.stringify(DB)) : null;
-  DB = defaults(); DB.years[String(new Date().getFullYear())] = { classes: [], students: [], marks: {}, comments: {} }; DB.current.year = Object.keys(DB.years)[0];
+  DB = defaults(); DB.years[String(new Date().getFullYear())] = { classes: [], students: [], marks: {}, comments: {}, juryVerdicts: {} }; DB.current.year = Object.keys(DB.years)[0];
   authShow('loading', 'Connecting…');
   if (!window.supabase || !window.supabase.createClient) { authShow('error', 'The online service could not be loaded. Check the internet connection, then press “Try again”.'); CLOUD.user = null; return; }
   CLOUD.sb = window.supabase.createClient(CLOUD.cfg.url, CLOUD.cfg.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
