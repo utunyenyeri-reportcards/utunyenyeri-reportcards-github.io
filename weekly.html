@@ -149,6 +149,9 @@ nav#tabs button[data-tab="results"]{--c:#f7b500}
 nav#tabs button[data-tab="cards"]{--c:#16a06a}
 nav#tabs button[data-tab="classes"]{--c:#7c5cf0}
 nav#tabs button[data-tab="settings"]{--c:#ef5350}
+nav#tabs .switch-back{display:flex;align-items:center;gap:8px;padding:10px 16px 9px;border-radius:14px 14px 0 0;background:#fff;color:var(--navy);border:1px solid rgba(255,255,255,.35);font-weight:800;text-decoration:none;white-space:nowrap}
+nav#tabs .switch-back:hover{background:#e4f1ff;color:var(--navy)}
+nav#tabs .switch-back .ic{font-size:18px}
 #banner .b{border-radius:14px;border:0;background:linear-gradient(90deg,#fff3c4,#ffe38e);color:#3a2f00;box-shadow:0 6px 18px rgba(0,0,0,.15)}
 #banner .b.err{background:linear-gradient(90deg,#ffe0de,#ffc4c0);color:#8a1c18}
 main{padding:22px 20px 48px}
@@ -1054,6 +1057,9 @@ body.dark-theme .notif-item{background:#142238;border-color:#34445d;color:#e8eef
   nav#tabs button{font-size:11px;padding:8px 6px;gap:5px}
 }
 
+/* Weekly class-results sheet: screen preview and one-page print layout */
+.weekly-results-print{background:#fff;color:#172b45;border:1px solid #cbd7e5;border-radius:12px;padding:22px;box-shadow:0 5px 18px rgba(20,45,75,.08)}
+.weekly-pdf-head{text-align:center;margin-bottom:16px}.weekly-school{font-size:22px;font-weight:900;color:#12365b;letter-spacing:.4px}.weekly-pdf-title{font-size:16px;font-weight:900;letter-spacing:1.2px;margin:5px 0;color:#1c4775}.weekly-pdf-meta,.weekly-result-stats{display:flex;justify-content:space-around;gap:10px;flex-wrap:wrap;margin:10px 0;padding:8px;background:#f0f5fb;border-radius:8px;font-size:12px}.weekly-result-table{width:100%;border-collapse:collapse;background:#fff;color:#172b45}.weekly-result-table th,.weekly-result-table td{border:1px solid #b9c8d9;padding:6px 7px;text-align:center;font-size:12px}.weekly-result-table th{background:#e7eef7;color:#142c48}.weekly-result-table .l{text-align:left}.weekly-pdf-foot{display:flex;justify-content:space-between;gap:10px;font-size:11px;color:#5c6878;margin-top:12px}
 </style>
 <style>.wk-st{width:92px;padding:2px;margin-left:2px}</style>
 <script id="cloud-config" type="application/json">{"url":"https://jlktazcoqmoboservzxb.supabase.co","key":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impsa3RhemNvcW1vYm9zZXJ2enhiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQxODg4NDksImV4cCI6MjEwOTc2NDg0OX0.umWwGm50vMre8Y1mvsvINOUTlQoc4yvOcSHLglepSFA"}</script>
@@ -1073,6 +1079,7 @@ body.dark-theme .notif-item{background:#142238;border-color:#34445d;color:#e8eef
    </div>
   </div>
   <nav id="tabs">
+   <a class="switch-back" href="index.html" title="Return to the main EduManager page"><span class="ic">↩️</span>Switch back to EduManager</a>
    <button data-tab="marks"><span class="ic">✏️</span>Enter marks</button>
    <button data-tab="results"><span class="ic">🏆</span>Results</button>
    <button data-tab="cards"><span class="ic">📄</span>Report cards</button>
@@ -1671,10 +1678,40 @@ function viewResults() {
   const res = weekResults();
   const settings = isBoss() ? '<label>Pass mark (%)<input type="number" min="0" max="100" class="mk" data-f="pass" value="' + W.pass + '"></label>' : '';
   if (!res.subs.length) return panel('<div class="row">' + settings + '</div><p>No marks have been entered for ' + esc(periodLabel()) + ' yet.</p>');
-  const body = res.list.map(x => '<tr><td>' + (x.pos === null ? '' : x.pos) + '</td><td class="l">' + esc(x.st.name) + '</td>' + x.rows.map(r => '<td>' + (r.score !== null ? r1(r.score) : r.status ? esc(r.status.toUpperCase()) : '') + '</td>').join('') + '<td>' + (x.counted ? r1(x.total) + ' / ' + r1(x.max) : '') + '</td><td><b>' + (x.avg === null ? '' : r1(x.avg).toFixed(1) + '%') + '</b></td></tr>').join('');
-  return panel('<h2>Weekly test results – ' + esc(cls().name) + ', ' + esc(periodLabel()) + ', ' + esc(ui.year) + '</h2><div class="row noprint">' + settings + '<button data-act="print">🖨️ Print</button></div>'
-    + '<p>Class average: <b>' + (res.mean === null ? '—' : r1(res.mean).toFixed(1) + '%') + '</b> · Passed: <b>' + res.passed + ' of ' + res.ranked.length + '</b>' + (res.open ? '' : ' · Positions are shown once every learner’s marks are complete.') + '</p>'
-    + '<div class="tablewrap"><table><thead><tr><th>Pos</th><th class="l">Learner</th>' + res.subs.map(s => '<th>' + esc(s.name) + '<br><small>/' + maxOf(s.id) + '</small></th>').join('') + '<th>Total</th><th>%</th></tr></thead><tbody>' + body + '</tbody></table></div>');
+  const body = res.list.map(x => '<tr><td>' + (x.pos === null ? '—' : x.pos) + '</td><td class="l">' + esc(x.st.name) + '</td>' + x.rows.map(r => '<td>' + (r.score !== null ? r1(r.score) : r.status ? esc(r.status.toUpperCase()) : '') + '</td>').join('') + '<td>' + (x.counted ? r1(x.total) + ' / ' + r1(x.max) : '') + '</td><td><b>' + (x.avg === null ? '' : r1(x.avg).toFixed(1) + '%') + '</b></td></tr>').join('');
+  return '<div class="panel noprint"><h2>Weekly test class results</h2><div class="row">' + settings + '<button data-act="print">🖨️ Print preview</button><button class="b-pdf" data-act="pdfResults">📄 Download PDF</button></div><p class="muted">The PDF and print preview use a one-page A4 portrait class-results sheet.</p></div>'
+    + '<section class="panel weekly-results-print"><div class="weekly-pdf-head"><div class="weekly-school">' + esc(W.school.name || 'School') + '</div><div class="weekly-pdf-title">WEEKLY TEST – CLASS RESULTS</div><div class="weekly-pdf-meta"><span><b>Class:</b> ' + esc(cls().name) + '</span><span><b>Academic year:</b> ' + esc(ui.year) + '</span><span><b>Period:</b> ' + esc(periodLabel()) + '</span></div></div>'
+    + '<div class="weekly-result-stats"><span><b>Learners:</b> ' + res.list.length + '</span><span><b>Class average:</b> ' + (res.mean === null ? '—' : r1(res.mean).toFixed(1) + '%') + '</span><span><b>Passed:</b> ' + res.passed + ' / ' + res.ranked.length + '</span><span><b>Pass mark:</b> ' + W.pass + '%</span></div>'
+    + '<div class="tablewrap"><table class="weekly-result-table"><thead><tr><th>Position</th><th class="l">Learner name</th>' + res.subs.map(s => '<th>' + esc(s.name) + '<br><small>Max ' + maxOf(s.id) + '</small></th>').join('') + '<th>Total</th><th>Average</th></tr></thead><tbody>' + body + '</tbody></table></div>'
+    + '<div class="weekly-pdf-foot">' + (res.open ? 'Positions are final for this week.' : 'Positions will appear when all learners have completed marks.') + '<span>Generated by EduManager · Weekly Tests</span></div></section>';
+}
+function makeWeeklyResultsPDF(res) {
+  const doc = new PdfDoc(), PW = 595.28, PH = 841.89, M = 20, Wd = PW - 2 * M;
+  const pg = doc.addPage(PW, PH), n = res.subs.length, rows = res.list.length;
+  const topH = 112, rowH = Math.max(3.8, Math.min(11, (PH - M * 2 - topH - 28) / (rows + 1)));
+  const fs = Math.max(3.8, Math.min(7.2, rowH * 0.66));
+  const nameW = Math.min(145, Math.max(92, Wd * 0.31)), posW = 30, totalW = 48, avgW = 43;
+  const subW = Math.max(24, (Wd - nameW - posW - totalW - avgW) / Math.max(1, n));
+  const x0 = M, xPos = x0, xName = xPos + posW, xSub = xName + nameW, xTot = xSub + n * subW, xAvg = xTot + totalW;
+  pg.rect(M, 18, Wd, 4, {fill:'0.06 0.30 0.55', lw:0});
+  pg.text(String(W.school.name || 'SCHOOL').toUpperCase(), PW/2, 43, {font:'HB',size:17,align:'c',color:'0.06 0.18 0.34'});
+  pg.text('WEEKLY TEST – CLASS RESULTS', PW/2, 65, {font:'HB',size:13,align:'c'});
+  pg.text('Class: ' + cls().name + '     Academic year: ' + ui.year + '     ' + periodLabel(), PW/2, 83, {font:'H',size:9,align:'c'});
+  pg.text('Learners: ' + res.list.length + '     Class average: ' + (res.mean === null ? '—' : res.mean.toFixed(1)+'%') + '     Passed: ' + res.passed + '/' + res.ranked.length + '     Failed: ' + (res.ranked.length - res.passed) + '     Pass mark: ' + W.pass + '%', PW/2, 101, {font:'HB',size:9,align:'c'});
+  let y = 122;
+  const heads = [{x:xPos,w:posW,t:'Pos'},{x:xName,w:nameW,t:'Learner name'}];
+  res.subs.forEach((s,i)=>heads.push({x:xSub+i*subW,w:subW,t:s.name+' / '+maxOf(s.id)}));
+  heads.push({x:xTot,w:totalW,t:'Total'},{x:xAvg,w:avgW,t:'Average'});
+  heads.forEach(h=>{pg.rect(h.x,y,h.w,rowH,{fill:'0.88 0.93 0.98'});cellText(pg,h.t,h.x,y,h.w,rowH,{font:'HB',size:fs,align:'c'});});
+  y += rowH;
+  res.list.forEach((x,ri)=>{
+    const vals=[x.pos===null?'—':String(x.pos),x.st.name,...x.rows.map(r=>r.score!==null?r1(r.score).toString():r.status?r.status.toUpperCase():''),x.counted?r1(x.total)+' / '+r1(x.max):'',x.avg===null?'':r1(x.avg).toFixed(1)+'%'];
+    const widths=[posW,nameW,...res.subs.map(()=>subW),totalW,avgW], xs=[xPos,xName,...res.subs.map((_,i)=>xSub+i*subW),xTot,xAvg];
+    vals.forEach((v,i)=>{pg.rect(xs[i],y,widths[i],rowH,{fill:ri%2?'0.97 0.98 0.99':undefined});cellText(pg,v,xs[i],y,widths[i],rowH,{font:i===1?'H':'HB',size:fs,align:i===1?'l':'c'});});
+    y += rowH;
+  });
+  pg.text('Generated ' + new Date().toLocaleDateString('en-GB') + ' · EduManager Weekly Tests', PW-M, PH-12, {font:'TI',size:7,align:'r'});
+  return doc.build('Weekly Test Class Results - ' + cls().name + ' - ' + periodLabel());
 }
 function selection() {
   const res = weekResults();
@@ -1780,6 +1817,7 @@ document.addEventListener('click', async e => {
     await loadRoster(); render(); return;
   }
   if (act === 'print') await doPrint();
+  else if (act === 'pdfResults') { const res = weekResults(); if (!res.subs.length) { await say('There are no weekly test results to export yet.'); return; } const name = 'Weekly-Class-Results_' + safeName(cls().name) + '_' + safeName(ui.year) + '_T' + ui.term + '_W' + ui.week + '.pdf'; download(name, makeWeeklyResultsPDF(res), 'application/pdf'); }
   else if (act === 'pdf' || act === 'xlsx') {
     const { res, chosen } = selection(); if (!chosen.length) return;
     const models = chosen.map(x => weekModel(x, res)), name = 'Weekly-test_' + safeName(cls().name) + '_T' + ui.term + '_W' + ui.week;
@@ -1807,9 +1845,12 @@ async function doPrint() {
 function applyPaper() {
   let el = $('pageStyle'); if (!el) { el = document.createElement('style'); el.id = 'pageStyle'; document.head.appendChild(el); }
   const cards = ui.tab === 'cards', a5 = cards && ui.perPage === 'a5', wide = cards && ui.perPage === '2land', pm = a5 ? '8mm' : wide ? '7mm' : '10mm';
-  el.textContent = '@page{size:' + (a5 ? 'A5' : 'A4') + (wide || ui.tab === 'results' ? ' landscape' : '') + ';margin:0 ' + pm + '}:root{--pv:' + pm + '}';
+  el.textContent = ui.tab === 'results'
+    ? '@page{size:A4 portrait;margin:6mm} @media print{body{background:#fff!important}header.top,nav#tabs,.ctl,#acct,.ribbon{display:none!important}main{padding:0!important;margin:0!important;max-width:none!important}#view>.panel.noprint{display:none!important}.weekly-results-print{display:block!important;border:0!important;box-shadow:none!important;margin:0!important;padding:0!important;break-inside:avoid!important;page-break-inside:avoid!important}.weekly-pdf-head{text-align:center;margin-bottom:5mm}.weekly-school{font-size:16pt;font-weight:900;color:#12365b}.weekly-pdf-title{font-size:12pt;font-weight:900;letter-spacing:1px;margin:2mm 0}.weekly-pdf-meta,.weekly-result-stats{display:flex;justify-content:space-around;gap:4mm;font-size:8pt;margin:3mm 0}.weekly-results-print .tablewrap{overflow:visible!important}.weekly-result-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7pt;break-inside:avoid;page-break-inside:avoid}.weekly-result-table th,.weekly-result-table td{border:0.3mm solid #555;padding:1mm 1.2mm;text-align:center;line-height:1.05}.weekly-result-table th{background:#e7eef7!important;color:#142c48!important;font-weight:800}.weekly-result-table .l{text-align:left}.weekly-pdf-foot{display:flex;justify-content:space-between;font-size:7pt;margin-top:3mm;color:#333}}'
+    : '@page{size:' + (a5 ? 'A5' : 'A4') + (wide ? ' landscape' : '') + ';margin:0 ' + pm + '}:root{--pv:' + pm + '}';
 }
 window.addEventListener('beforeunload', e => { if (W.pending) { e.preventDefault(); e.returnValue = ''; } });
+
 
 /* ---------- sign in ---------- */
 function signInScreen(msg) {
