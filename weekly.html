@@ -144,6 +144,8 @@ nav#tabs button{--c:#1d8fe1;display:flex;align-items:center;gap:8px;background:r
 nav#tabs button .ic{font-size:18px}
 nav#tabs button:hover{background:rgba(255,255,255,.22)}
 nav#tabs button:active{transform:none;box-shadow:none}
+/* Respect the hidden attribute on role-restricted navigation tabs. */
+nav#tabs button[hidden]{display:none!important}
 nav#tabs button.on{background:#fff;color:var(--ink)}
 nav#tabs button[data-tab="results"]{--c:#f7b500}
 nav#tabs button[data-tab="cards"]{--c:#16a06a}
