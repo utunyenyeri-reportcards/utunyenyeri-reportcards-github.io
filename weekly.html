@@ -1641,7 +1641,7 @@ function lockPanel(vs) {
   if (isBoss()) {
     if (!tested.length) return '';
     return '<div class="panel subp noprint"><h3 style="margin-top:0">Lock or unlock – ' + esc(periodLabel()) + '</h3>' + tested.map(s => {
-      const t = testOf(s.id), p = W.profiles.find(q => q.id === t.submitted_by);
+      const t = testOf(s.id), p = (W.profiles || []).find(q => q.id === t.submitted_by);
       return '<div class="row" style="margin:4px 0"><span>' + (t.submitted_by ? '🔒' : '🔓') + ' <b>' + esc(s.name) + '</b> – ' + (t.submitted_by ? 'locked' + (p ? ' (' + esc(p.full_name || p.email) + ')' : '') : 'open') + '</span><button class="small" data-act="' + (t.submitted_by ? 'unlock' : 'lock') + '" data-s="' + esc(s.id) + '">' + (t.submitted_by ? 'Unlock' : 'Lock') + '</button></div>';
     }).join('') + '</div>';
   }
