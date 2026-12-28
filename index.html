@@ -1332,6 +1332,9 @@ function orderedClasses(year = DB.current.year) {
   });
 }
 const curClass = () => Y().classes.find(c => c.id === DB.current.classId) || null;
+// Pass and deliberation marks are stored on each class, with legacy school-wide values as the initial fallback.
+function passMark(classId) { const c = Y().classes.find(x => x.id === classId); const v = c && c.passPct; return v === '' || v === null || v === undefined || !Number.isFinite(+v) ? DB.settings.passPct : +v; }
+function promoMark(classId) { const c = Y().classes.find(x => x.id === classId); const v = c && c.promoPct; if (v !== '' && v !== null && v !== undefined && Number.isFinite(+v)) return +v; const legacy = DB.settings.promoPct; return legacy !== '' && legacy !== null && legacy !== undefined && Number.isFinite(+legacy) ? +legacy : passMark(classId); }
 const studentsOf = cid => Y().students.filter(s => s.classId === cid).sort((a, b) => a.name.localeCompare(b.name));
 const personalKey = cid => 'rcm_order_' + (CLOUD.user ? CLOUD.user.id : 'local') + '_' + cid;
 function customOrder(cid) {
@@ -1644,7 +1647,7 @@ const cMarkStatus = (entry, part, mx) => { const v = num(entry && entry[part]); 
 
 function resultsModel() {
   const cls = curClass(), scope = ui.resScope, term = DB.current.term, sc = DB.school, subs = visSubjects(cls);
-  const cr = classResults(studentsOf(cls.id), Y().marks, subs, scope, term, DB.settings), st = cr.stats;
+  const cr = classResults(studentsOf(cls.id), Y().marks, subs, scope, term, Object.assign({}, DB.settings, { passPct: passMark(cls.id) })), st = cr.stats;
   const maxOf = s => { if (scope === 'year') return [1, 2, 3].reduce((a, t) => { const m = smax(s, t); return a + (+m.cat || 0) + (+m.mid || 0) + (+m.exam || 0); }, 0); const m = smax(s, term); return scope === 'term' ? (+m.cat || 0) + (+m.mid || 0) + (+m.exam || 0) : (+m[scope] || 0); };
   const period = scope === 'year' ? 'Whole year' : ordinal(term) + ' Term' + (scope === 'term' ? '' : ' – ' + PART_LABEL[scope]);
   const avgLabel = scope === 'year' ? 'Year' : scope === 'term' ? ordinal(term) : PART_LABEL[scope];
@@ -1682,7 +1685,7 @@ function resultsModel() {
 
 function viewResults() {
   const cls = curClass(); if (!cls) return needClass();
-  const m = resultsModel(), st = m.st, n = m.subjects.length, pass = DB.settings.passPct;
+  const m = resultsModel(), st = m.st, n = m.subjects.length, pass = passMark(cls.id);
   // Printing: the whole list must fit on ONE A4 sheet. The text size and row padding are chosen from the number of learners
   // and from how many lines each name needs (names that wrap take more height), shrinking only as much as necessary.
   const avail = 1047 - 76 - 112 - 72 - (m.note ? 46 : 0) - 34, nameW = 0.29 * 714 - 10;
@@ -1727,7 +1730,7 @@ function commentKey(scope) { return scope === 'year' ? 'y' : String(DB.current.t
 const fmtDate = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : (d || ''); };
 const cv = (v, mx) => (+mx > 0) ? (v === null || v === undefined ? '' : String(r1(v))) : '—';
 function rankCtx(studs, cls, scope, term) {
-  const cr = classResults(studs, Y().marks, cls.subjects, scope, term, DB.settings), m = {};
+  const cr = classResults(studs, Y().marks, cls.subjects, scope, term, Object.assign({}, DB.settings, { passPct: passMark(cls.id) })), m = {};
   cr.list.forEach(x => { if (x.pos !== null) m[x.st.id] = x.pos; });
   return { m, n: cr.stats.ranked, cr, open: cr.stats.rankingOpen };
 }
@@ -1741,10 +1744,8 @@ function cardNote(m) {
   return p.join(' ');
 }
 
-// Deliberation mark: the lowest annual % that promotes a learner. Until one is set, the pass mark is used.
-function promoMark() { const v = DB.settings.promoPct; return v === '' || v === null || v === undefined || !Number.isFinite(+v) ? DB.settings.passPct : +v; }
-// 'P' promoted, 'R' advised to repeat, '' while the annual result is not complete. Compares the % as printed.
-function juryVerdict(avg) { return avg === null ? '' : (r1(avg) >= promoMark() ? 'P' : 'R'); }
+// 'P' promoted, 'R' advised to repeat, '' while the annual result is not complete.
+function juryVerdict(avg, classId) { return avg === null ? '' : (r1(avg) >= promoMark(classId) ? 'P' : 'R'); }
 
 function cardModel(x, cls, scope, term, ctx) {
   const s = x.sum, sch = DB.school, st = x.st, marks = Y().marks[st.id] || {};
@@ -1818,7 +1819,7 @@ function cardModel(x, cls, scope, term, ctx) {
   }
   const juryOverrides = Y().juryVerdicts || {};
   const juryOverridden = scope === 'year' && Object.prototype.hasOwnProperty.call(juryOverrides, st.id);
-  const autoJuryVerdict = scope === 'year' ? juryVerdict(s.avg) : '';
+  const autoJuryVerdict = scope === 'year' ? juryVerdict(s.avg, cls.id) : '';
   const effectiveJuryVerdict = juryOverridden ? juryOverrides[st.id] : autoJuryVerdict;
   return {
     st, school: { country: sch.country || '', name: (sch.name || '').toUpperCase(), address: (sch.address || '').toUpperCase(), phone: sch.phone || '', ministry: sch.ministry || '', place: sch.place || '' },
@@ -1891,7 +1892,7 @@ const findBox = () => `<label>Find a learner<input type="search" data-f="q" plac
 
 function cardsSelection() {
   const cls = curClass(); if (!cls) return null;
-  const scope = ui.rcScope, term = DB.current.term, studs = studentsOf(cls.id), pass = DB.settings.passPct;
+  const scope = ui.rcScope, term = DB.current.term, studs = studentsOf(cls.id), pass = passMark(cls.id);
   if (!studs.length) return { cls, studs, chosen: [], selected: [], scope, term };
   if (ui.rcStudent !== 'all' && !studs.find(s => s.id === ui.rcStudent)) ui.rcStudent = 'all';
   const ctx = { N: studs.length, main: rankCtx(studs, cls, scope, term) };
@@ -1914,7 +1915,7 @@ function viewCards() {
   const sel = cardsSelection(); if (!sel) return needClass();
   const { cls, scope, term, studs, ctx, chosen, selected } = sel;
   if (!studs.length) return `<div class="panel">This class has no learners yet.</div>`;
-  const pass = DB.settings.passPct, fl = ui.rcFilter, yr = scope === 'year';
+  const pass = passMark(cls.id), fl = ui.rcFilter, yr = scope === 'year';
   const logoBox = DB.school.logo
     ? `<div class="row logobox"><img src="${DB.school.logo}" alt="logo" style="height:44px"><span class="muted">School logo (shown above the report card title). Change it:</span><input type="file" accept="image/*" data-f="logo"><button class="small danger" data-act="delLogo">Remove logo</button></div>`
     : `<div class="logoprompt"><b>Add your school logo</b> so it appears above the report card title: <input type="file" accept="image/*" data-f="logo"> <span class="muted">(PNG or JPG. You can also add it later in Settings.)</span></div>`;
@@ -2086,20 +2087,21 @@ async function exportRoster(kind) {
 }
 
 function viewSettings() {
-  const s = DB.school, set = DB.settings;
+  const s = DB.school, set = DB.settings, cls = curClass();
   const last = DB.lastBackup ? new Date(DB.lastBackup).toLocaleString() : 'never';
   return `<div class="panel"><h2>School details (shown on report cards and class lists)</h2>
    <div class="row"><label>Country line<input data-f="school" data-k="country" value="${esc(s.country)}" style="width:260px"></label><label>Ministry line<input data-f="school" data-k="ministry" value="${esc(s.ministry)}" style="width:260px"></label></div>
    <div class="row"><label>School name<input data-f="school" data-k="name" value="${esc(s.name)}" style="width:320px"></label><label>Address<input data-f="school" data-k="address" value="${esc(s.address)}" style="width:260px"></label></div>
    <div class="row"><label>Phone<input data-f="school" data-k="phone" value="${esc(s.phone)}"></label><label>Place for “Done at …”<input data-f="school" data-k="place" value="${esc(s.place)}"></label><label>Title of the head<input data-f="school" data-k="headTitle" value="${esc(s.headTitle)}"></label></div>
    <div class="row"><label>School logo (shown on report cards)<input type="file" id="logoFile" accept="image/*"></label>${s.logo ? `<img src="${s.logo}" alt="logo" style="height:56px"><button class="small danger" data-act="delLogo">Remove logo</button>` : '<span class="muted">No logo yet</span>'}</div></div>
-  <div class="panel"><h2>Pass mark</h2>
-   <div class="row"><label>Pass mark (%)<input type="number" min="0" max="100" data-f="pass" value="${set.passPct}" class="mk"></label><span class="muted">Used for the Success rate and the pass/fail counts. Marks are compared with the pass mark as a percentage of the maximum.</span></div>
+  <div class="panel"><h2>Class assessment thresholds – ${cls ? esc(cls.name) : 'No class selected'}</h2>
+   <p class="muted">Choose the class using the class dropdown at the top of EduManager. These two marks are saved independently for each class.</p>
+   <div class="row"><label>Pass mark (%)<input type="number" min="0" max="100" data-f="pass" value="${cls ? passMark(cls.id) : set.passPct}" class="mk" ${cls ? '' : 'disabled'}></label><span class="muted">Used for the Success rate and the pass/fail counts in this class.</span></div>
    <details><summary class="muted">Grade letters (only used in the spreadsheet download)</summary>
    <table style="max-width:560px;margin-top:8px"><thead><tr><th>From % (at least)</th><th>Grade</th><th>Remark</th><th></th></tr></thead><tbody>${set.bands.map((b, i) => `<tr><td><input type="number" class="mk" data-f="band" data-k="min" data-i="${i}" value="${b.min}"></td><td><input class="mk" data-f="band" data-k="grade" data-i="${i}" value="${esc(b.grade)}"></td><td><input data-f="band" data-k="remark" data-i="${i}" value="${esc(b.remark)}" style="width:100%"></td><td><button class="small danger" data-act="delBand" data-i="${i}">Remove</button></td></tr>`).join('')}</tbody></table>
    <div class="row" style="margin-top:8px"><button class="ghost" data-act="addBand">Add grade row</button><span class="muted">Keep one row starting at 0.</span></div></details></div>
-  <div class="panel"><h2>Deliberation</h2>
-   <div class="row"><label>Deliberation mark (%)<input type="number" min="0" max="100" data-f="promo" value="${promoMark()}" class="mk"></label><span class="muted">On the whole-year report card, a learner whose annual percentage is this mark or higher is ticked “Promoted”, otherwise “Advised to repeat”. No box is ticked while marks are missing.</span></div></div>
+  <div class="panel"><h2>Deliberation – ${cls ? esc(cls.name) : 'No class selected'}</h2>
+   <div class="row"><label>Deliberation mark (%)<input type="number" min="0" max="100" data-f="promo" value="${cls ? promoMark(cls.id) : set.passPct}" class="mk" ${cls ? '' : 'disabled'}></label><span class="muted">Used only for the whole-year verdicts of learners in this class.</span></div></div>
   ${cloudPanel()}
   <div class="panel"><h2>Backup and restore</h2>
    <p>${CLOUD.on ? 'Your data is saved automatically in the online database. A downloaded copy is only for your own records.' : 'All data is saved automatically in this browser on this computer, for every academic year.'} Last backup downloaded: <b>${esc(last)}</b>.</p>
@@ -3116,8 +3118,8 @@ document.addEventListener('change', async e => {
       if (!await ask(s.name + ' will move to the selected class. Marks entered under the old class\'s subjects will not carry over to the new class. Continue?')) { el.value = s.classId; return; }
       s.classId = el.value; save(); render(); break; }
     case 'school': DB.school[el.dataset.k] = el.value.trim(); save(); renderHeader(); break;
-    case 'promo': { const v = num(el.value); if (v === null || v < 0 || v > 100) { say('The deliberation mark must be between 0 and 100.'); el.value = promoMark(); return; } DB.settings.promoPct = v; save(); break; }
-    case 'pass': { const v = num(el.value); if (v === null || v < 0 || v > 100) { say('The pass mark must be between 0 and 100.'); el.value = DB.settings.passPct; return; } DB.settings.passPct = v; save(); break; }
+    case 'promo': { const cls = curClass(), v = num(el.value); if (!cls) { say('Select a class first.'); return; } if (v === null || v < 0 || v > 100) { say('The deliberation mark must be between 0 and 100.'); el.value = promoMark(cls.id); return; } cls.promoPct = v; save(); break; }
+    case 'pass': { const cls = curClass(), v = num(el.value); if (!cls) { say('Select a class first.'); return; } if (v === null || v < 0 || v > 100) { say('The pass mark must be between 0 and 100.'); el.value = passMark(cls.id); return; } cls.passPct = v; save(); break; }
     case 'band': { const bd = DB.settings.bands[+el.dataset.i], k = el.dataset.k, old = bd[k]; if (k === 'min') { const v = num(el.value); if (v === null) { say('Enter a percentage from 0 to 100.'); el.value = old; return; } bd.min = v; } else bd[k] = el.value.trim(); const err = bandsError(DB.settings.bands); if (err) { bd[k] = old; el.value = old; say(err); return; } save(); break; }
   }
 });
