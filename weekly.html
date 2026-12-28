@@ -1555,13 +1555,8 @@ function send(job) {
 }
 const ok = r => { if (r.error) throw r.error; return r; };
 const where = sid => ({ class_id: ui.classId, subject_id: sid, term: ui.term, week: ui.week });
-function ensureTest(sid) {
-  if (testOf(sid)) return;
-  const row = Object.assign(where(sid), { max: 10 });
-  W.tests[sid] = Object.assign({ submitted_by: null }, row);
-  send(async () => ok(await W.sb.from('weekly_tests').upsert(row, { onConflict: 'class_id,subject_id,term,week', ignoreDuplicates: true })));
-}
 function saveMark(stId, sid, score, st) {
+  if (!testOf(sid)) { say('The administrator or a staff member must set the maximum marks for this subject and week before marks can be entered.'); return; }
   const k = stId + '|' + sid, row = Object.assign({ student_id: stId, score, status: st }, where(sid));
   if (score === null && !st) {
     delete W.marks[k];
@@ -1571,11 +1566,12 @@ function saveMark(stId, sid, score, st) {
       if (left.data.length) throw new Error('This test is locked.');
     });
   } else {
-    ensureTest(sid); W.marks[k] = row;
+    W.marks[k] = row;
     send(async () => ok(await W.sb.from('weekly_marks').upsert(row, { onConflict: 'student_id,subject_id,term,week' })));
   }
 }
 function saveMax(sid, el) {
+  if (!isBoss()) { el.value = testOf(sid) ? maxOf(sid) : ''; return; }
   const v = num(el.value), top = Math.max(0, ...studs().map(s => { const m = markOf(s.id, sid); return m && m.score !== null ? +m.score : 0; }));
   if (v === null || v <= 0 || v > 1000 || v < top) { el.value = maxOf(sid); say(v !== null && v < top ? 'A mark of ' + top + ' is already entered, so the maximum cannot be lower than that.' : 'The maximum must be a number above 0.'); return; }
   const row = Object.assign(where(sid), { max: v }), existed = !!testOf(sid);
@@ -1656,13 +1652,19 @@ function lockPanel(vs) {
 }
 function viewMarks() {
   const vs = visSubjects(), list = studs();
-  const head = vs.map(s => '<th>' + esc(s.name) + (locked(s.id) ? ' 🔒' : '') + '<br><small>out of <input class="mk" style="width:52px" inputmode="decimal" data-f="max" data-s="' + esc(s.id) + '" value="' + maxOf(s.id) + '"' + (!canWrite(s.id) || (locked(s.id) && !isBoss()) ? ' disabled' : '') + '></small></th>').join('');
+  const head = vs.map(s => {
+    const configured = !!testOf(s.id);
+    const maximum = isBoss()
+      ? '<br><small>Maximum <input class="mk" style="width:58px" inputmode="decimal" data-f="max" data-s="' + esc(s.id) + '" value="' + (configured ? maxOf(s.id) : '') + '" placeholder="10" aria-label="Maximum marks for ' + esc(s.name) + '"></small>'
+      : '<br><small>' + (configured ? 'out of ' + maxOf(s.id) : '<span class="muted">Maximum not set</span>') + '</small>';
+    return '<th>' + esc(s.name) + (locked(s.id) ? ' 🔒' : '') + maximum + '</th>';
+  }).join('');
   const body = list.map((st, r) => '<tr data-name="' + esc((st.name + ' ' + (st.idno || '')).toLowerCase()) + '"><td>' + (r + 1) + '</td><td class="l">' + esc(st.name) + '</td>' + vs.map((s, c) => {
-    const m = markOf(st.id, s.id) || {}, dis = !canWrite(s.id) || (locked(s.id) && !isBoss()) ? ' disabled' : '';
+    const m = markOf(st.id, s.id) || {}, dis = !canWrite(s.id) || !testOf(s.id) || (locked(s.id) && !isBoss()) ? ' disabled' : '';
     return '<td><div class="mark-cell"><input class="mk" inputmode="decimal" data-f="mark" data-r="' + r + '" data-c="' + c + '" data-st="' + esc(st.id) + '" data-s="' + esc(s.id) + '" value="' + (m.score === null || m.score === undefined ? '' : +m.score) + '"' + dis + '>'
       + '<select class="wk-st" data-f="st" data-st="' + esc(st.id) + '" data-s="' + esc(s.id) + '" aria-label="Missed or transferred" title="Missed or sent to other school"' + dis + '><option value="">⋯</option><option value="missed"' + (m.status === 'missed' ? ' selected' : '') + '>Missed</option><option value="transferred"' + (m.status === 'transferred' ? ' selected' : '') + '>Transferred</option></select></div></td>';
   }).join('') + '</tr>').join('');
-  return lockPanel(vs) + panel('<h2>Enter weekly test marks – ' + esc(cls().name) + ', ' + esc(periodLabel()) + '</h2><p class="muted">First set “out of” for each subject tested this week (10 unless you change it), then type the marks and press Enter to move down. Leave a subject completely empty if it was not tested. Changes save automatically.</p>'
+  return lockPanel(vs) + panel('<h2>Enter weekly test marks – ' + esc(cls().name) + ', ' + esc(periodLabel()) + '</h2><p class="muted">' + (isBoss() ? 'Set the maximum marks for each subject first. Teachers can view the maximum but cannot change it. Then enter marks; changes save automatically.' : 'The maximum marks for each subject are set by the administrator or staff. You can view the maximum but cannot change it. Subjects without a configured maximum remain unavailable for mark entry.') + ' Press Enter to move down. Leave a subject completely empty if it was not tested.</p>'
     + '<div class="tablewrap"><table class="mktab"><thead><tr><th>#</th><th class="l">Learner</th>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>');
 }
 function viewResults() {
@@ -1740,7 +1742,7 @@ document.addEventListener('change', e => {
     const input = el.previousElementSibling;
     if (el.value) input.value = '';
     saveMark(el.dataset.st, el.dataset.s, el.value ? null : num(input.value), el.value || null); refreshLocks();
-  } else if (f === 'max') saveMax(el.dataset.s, el);
+  } else if (f === 'max' && isBoss()) saveMax(el.dataset.s, el);
   else if (f === 'rcStudent') { ui.rcStudent = el.value; render(); }
   else if (f === 'perPage') { ui.perPage = el.value; render(); }
   else if (f === 'pass') {
