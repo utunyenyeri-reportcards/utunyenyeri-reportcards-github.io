@@ -1100,11 +1100,14 @@ body.dark-theme .notif-item{background:#142238;border-color:#34445d;color:#e8eef
     <div><h1 id="schoolTitle">School Report Card Manager</h1><p class="sub" id="subTitle">Marks, class results and report cards</p></div>
    </div>
    <div class="ctl">
-    <label>Academic year <select id="selYear"></select></label>
+    <label id="periodYearControl">Academic year <select id="selYear"></select></label>
     <button class="ghost" data-act="newYear"><span class="lg">+ New academic year</span><span class="sm">+ New year</span></button>
     <button class="ghost" data-act="renameYear" title="Change the name of this academic year"><span class="lg">✎ Rename year</span><span class="sm">✎ Rename</span></button>
     <button class="ghost danger" data-act="deleteYear" title="Delete this academic year and everything in it"><span class="lg">🗑 Delete year</span><span class="sm">🗑 Delete</span></button>
-    <label>Term <select id="selTerm"><option value="1">Term 1</option><option value="2">Term 2</option><option value="3">Term 3</option></select></label>
+    <label id="periodTermControl">Term <select id="selTerm"><option value="1">Term 1</option><option value="2">Term 2</option><option value="3">Term 3</option></select></label>
+    <button class="ghost" id="setActivePeriodBtn" data-act="setActivePeriod" style="display:none">Set as active for everyone</button>
+    <span id="activePeriodReadOnly" style="display:none;font-weight:700"></span>
+    <span id="activePeriodStatus" class="muted" style="display:none"></span>
     <label>Class <select id="selClass"></select></label>
     <button class="theme-toggle-app" type="button" data-theme-toggle aria-label="Toggle dark mode" title="Toggle dark mode">☾ Dark mode</button><span id="saveStatus"></span><span id="acct"></span>
    </div>
@@ -1349,6 +1352,18 @@ function renderHeader() {
   document.title = DB.school.name + ' – Report Cards';
   $('selYear').innerHTML = Object.keys(DB.years).sort().reverse().map(y => `<option ${y === DB.current.year ? 'selected' : ''}>${esc(y)}</option>`).join('');
   $('selTerm').value = String(DB.current.term);
+  const canManageSchoolPeriod = CLOUD.on && (isAdmin() || isStaff());
+  const teacherPeriodView = CLOUD.on && !canManageSchoolPeriod;
+  $('periodYearControl').style.display = teacherPeriodView ? 'none' : '';
+  $('periodTermControl').style.display = teacherPeriodView ? 'none' : '';
+  $('setActivePeriodBtn').style.display = canManageSchoolPeriod ? '' : 'none';
+  $('activePeriodReadOnly').style.display = teacherPeriodView ? '' : 'none';
+  $('activePeriodStatus').style.display = canManageSchoolPeriod ? '' : 'none';
+  const activeYear = CLOUD.activePeriod && CLOUD.activePeriod.academic_year;
+  const activeTerm = CLOUD.activePeriod && Number(CLOUD.activePeriod.term);
+  $('activePeriodReadOnly').textContent = 'School period: ' + (activeYear ? 'Academic year ' + activeYear + ' · Term ' + activeTerm : 'Not set yet');
+  $('activePeriodStatus').textContent = activeYear ? 'Active for teachers: ' + activeYear + ' · Term ' + activeTerm : 'No school-wide period has been set';
+  $('setActivePeriodBtn').disabled = !!(activeYear && activeYear === DB.current.year && activeTerm === Number(DB.current.term));
   const cl = orderedClasses();
   $('selClass').innerHTML = cl.length ? cl.map(c => `<option value="${c.id}" ${c.id === DB.current.classId ? 'selected' : ''}>${esc(c.name)}</option>`).join('') : '<option value="">(no classes yet)</option>';
   const notifTab = document.querySelector('#tabs button[data-tab="notifications"]');
@@ -2155,6 +2170,7 @@ async function renameYear() {
 async function deleteYear() {
   if (!isAdmin()) return;
   const yr = DB.current.year, Yd = DB.years[yr];
+  if (CLOUD.on && CLOUD.activePeriod && CLOUD.activePeriod.academic_year === yr) { await say('This is the active school year. First set a different school-wide active academic year, then you can delete this one.'); return; }
   if (Object.keys(DB.years).length < 2) { await say('This is the only academic year, so it cannot be deleted. Create or start another academic year first.'); return; }
   const nMarks = Object.values(Yd.marks).reduce((a, st) => a + Object.values(st).reduce((b, sj) => b + Object.values(sj).filter(e => e && PARTS.some(p => num(e[p]) !== null)).length, 0), 0);
   if (!await ask('Delete the academic year “' + yr + '”?\n\nThis will PERMANENTLY remove ' + Yd.classes.length + ' class' + (Yd.classes.length === 1 ? '' : 'es') + ', ' + Yd.students.length + ' learner' + (Yd.students.length === 1 ? '' : 's') + ' and ' + nMarks + ' saved mark entr' + (nMarks === 1 ? 'y' : 'ies') + (CLOUD.on ? ', online, for everybody, and the teachers’ access to these classes' : '') + '.\n\nA backup file will be downloaded first so you can restore it if this was a mistake.', { ok: 'Download backup and continue', danger: true })) return;
@@ -2903,6 +2919,7 @@ document.addEventListener('click', async e => {
     case 'newYear': await newYear(); break;
     case 'renameYear': await renameYear(); break;
     case 'deleteYear': await deleteYear(); break;
+    case 'setActivePeriod': await setSchoolActivePeriod(); break;
     case 'markStatus': {
       const cls = curClass(), sid = b.dataset.st, sjid = b.dataset.sj, part = b.dataset.part, term = DB.current.term;
       const subj = cls && cls.subjects.find(x => x.id === sjid), learner = Y().students.find(x => x.id === sid);
@@ -3027,8 +3044,8 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', async e => {
   const el = e.target, y = Y();
   if (await cloudChange(el)) return;
-  if (el.id === 'selYear') { DB.current.year = el.value; DB.current.classId = null; save(); render(); return; }
-  if (el.id === 'selTerm') { DB.current.term = +el.value; save(); render(); return; }
+  if (el.id === 'selYear') { if (CLOUD.on && !isAdmin() && !isStaff()) { if (CLOUD.activePeriod) { DB.current.year = CLOUD.activePeriod.academic_year; DB.current.term = Number(CLOUD.activePeriod.term); render(); } return; } DB.current.year = el.value; DB.current.classId = null; save(); render(); return; }
+  if (el.id === 'selTerm') { if (CLOUD.on && !isAdmin() && !isStaff()) { if (CLOUD.activePeriod) { DB.current.year = CLOUD.activePeriod.academic_year; DB.current.term = Number(CLOUD.activePeriod.term); render(); } return; } DB.current.term = +el.value; save(); render(); return; }
   if (el.id === 'selClass') { DB.current.classId = el.value; save(); render(); return; }
   if (el.id === 'staffClassSelect' && isStaff()) { ui.staffClassId = el.value; render(); return; }
   if (el.id === 'restoreFile') { restore(el.files[0]); el.value = ''; return; }
@@ -3328,7 +3345,7 @@ function restore(file) {
    ONLINE DATABASE (Supabase): login, roles and automatic saving.
    Without a connection (no URL/key below) the app works exactly as before, saving in this browser only.
    ===================================================================== */
-const CLOUD = { on: false, sb: null, user: null, profile: null, assign: [], allAssign: [], subs: [], subsOk: true, profiles: [], last: new Map(), sig: '', dirty: false, busy: false, again: false, err: '', timer: null, legacy: null, ready: false, cfgFromStorage: false };
+const CLOUD = { on: false, sb: null, user: null, profile: null, assign: [], allAssign: [], subs: [], subsOk: true, profiles: [], activePeriod: null, last: new Map(), sig: '', dirty: false, busy: false, again: false, err: '', timer: null, legacy: null, ready: false, cfgFromStorage: false };
 function baseUrl(u) { u = String(u || '').trim(); try { if (!/^https?:\/\//i.test(u)) u = 'https://' + u; return new URL(u).origin; } catch (e) { return u.replace(/\/+$/, ''); } }
 function cloudCfg() {
   let c = {};
@@ -3394,7 +3411,7 @@ function snapshot() {
   });
   return m;
 }
-function cloudBuild(rows) {
+function cloudBuild(rows, forceActivePeriod) {
   const o = defaults();
   const cfg = rows.config[0];
   if (cfg) { o.school = Object.assign(o.school, cfg.school || {}); o.settings = Object.assign(o.settings, cfg.settings || {}); }
@@ -3409,13 +3426,21 @@ function cloudBuild(rows) {
     const mk = years[yr].marks; ((mk[m.student_id] = mk[m.student_id] || {})[m.subject_id] = mk[m.student_id][m.subject_id] || {})[m.term] = e;
   });
   rows.comments.forEach(c => { const yr = sy[c.student_id]; if (!yr) return; const cm = years[yr].comments; (cm[c.student_id] = cm[c.student_id] || {})[c.key] = { teacher: c.teacher || '', conduct: c.conduct || '' }; });
+  const activePeriod = rows.activePeriod && rows.activePeriod[0] ? rows.activePeriod[0] : null;
+  CLOUD.activePeriod = activePeriod;
   if (!isAdmin()) Object.keys(years).forEach(y => { if (!years[y].classes.length) delete years[y]; });
+  if (activePeriod && !years[activePeriod.academic_year]) years[activePeriod.academic_year] = { classes: [], students: [], marks: {}, comments: {} };
   if (!Object.keys(years).length) years[String(new Date().getFullYear())] = { classes: [], students: [], marks: {}, comments: {} };
   o.years = years;
   let saved = null; try { saved = JSON.parse(localStorage.getItem(uiKey()) || 'null'); } catch (e) {}
   if (saved) o.current = Object.assign(o.current, { year: saved.year, term: saved.term, classId: saved.classId });
   DB = normalize(o);
   if (!DB.years[DB.current.year]) DB.current.year = Object.keys(DB.years).sort().pop();
+  if (activePeriod && (forceActivePeriod || (!isAdmin() && !isStaff()))) {
+    DB.current.year = activePeriod.academic_year;
+    DB.current.term = Number(activePeriod.term);
+    if (!DB.years[DB.current.year]) DB.years[DB.current.year] = { classes: [], students: [], marks: {}, comments: {} };
+  }
   fixClass();
 }
 
@@ -3481,19 +3506,22 @@ async function fetchAll(t, order) {
 }
 async function loadRows() {
   const adm = isAdmin();
-  const [config, years, classes, students, marks, comments, assign, profiles] = await Promise.all([
+  const [config, years, classes, students, marks, comments, assign, profiles, activePeriodResult] = await Promise.all([
     fetchAll('app_config', ['id']), fetchAll('academic_years', ['year']), fetchAll('classes', ['id']), fetchAll('students', ['id']),
     fetchAll('marks', ['student_id', 'subject_id', 'term']), fetchAll('comments', ['student_id', 'key']), fetchAll('assignments', ['id']),
-    adm ? fetchAll('profiles', ['created_at', 'id']) : Promise.resolve([])
+    adm ? fetchAll('profiles', ['created_at', 'id']) : Promise.resolve([]),
+    CLOUD.sb.from('active_academic_period').select('*').eq('id', 1).maybeSingle()
   ]);
+  if (activePeriodResult.error) throw activePeriodResult.error;
+  const activePeriod = activePeriodResult.data ? [activePeriodResult.data] : [];
   let subs = []; CLOUD.subsOk = true;
   try { subs = await fetchAll('submissions', ['class_id', 'subject_id', 'term', 'part']); }
   catch (e) { if (e && (e.code === '42P01' || e.code === 'PGRST205' || /submissions/.test(String(e.message || '')) && /not find|does not exist|schema cache/i.test(String(e.message || '')))) CLOUD.subsOk = false; else throw e; }
-  return { config, years, classes, students, marks, comments, assign, profiles, subs };
+  return { config, years, classes, students, marks, comments, assign, profiles, subs, activePeriod };
 }
 async function cloudLoad(first) {
   const rows = await loadRows();
-  CLOUD.sig = JSON.stringify([rows.config, rows.years, rows.classes, rows.students, rows.marks, rows.comments, rows.assign, rows.profiles, rows.subs]);
+  CLOUD.sig = JSON.stringify([rows.config, rows.years, rows.classes, rows.students, rows.marks, rows.comments, rows.assign, rows.profiles, rows.subs, rows.activePeriod]);
   CLOUD.profiles = rows.profiles; CLOUD.subs = rows.subs; CLOUD.allAssign = rows.assign; CLOUD.assign = rows.assign.filter(a => a.teacher_id === CLOUD.user.id);
   const empty = !rows.config.length && !rows.years.length;
   if (first && empty && isAdmin()) {
@@ -3503,13 +3531,13 @@ async function cloudLoad(first) {
       useLegacy = await ask('The online database is still empty, but this computer has school data saved from before (' + yrs + ' academic year' + (yrs === 1 ? '' : 's') + ', ' + kids + ' learners).\n\nUpload that data to the online database now?', { ok: 'Yes, upload it', cancel: 'No, start empty', danger: false });
     }
     if (useLegacy) { DB = normalize(JSON.parse(JSON.stringify(CLOUD.legacy))); }
-    else cloudBuild(rows);
+    else cloudBuild(rows, true);
     if (useLegacy) { try { const sv = JSON.parse(localStorage.getItem(uiKey()) || 'null'); if (sv) DB.current = Object.assign(DB.current, sv); } catch (e) {} if (!DB.years[DB.current.year]) DB.current.year = Object.keys(DB.years).sort().pop(); fixClass(); }
     CLOUD.last = new Map(); CLOUD.ready = true; CLOUD.dirty = true;
     await cloudPush();
     return;
   }
-  cloudBuild(rows);
+  cloudBuild(rows, true);
   CLOUD.last = snapshot(); CLOUD.ready = true;
 }
 async function cloudReload(force) {
@@ -3518,12 +3546,34 @@ async function cloudReload(force) {
     const rows = await loadRows();
     try { await loadNotifications(); } catch (ne) {}
     try { const st = $('saveStatus'); if (st) st.title = 'Checked for other people’s changes at ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (e) {}
-    const sig = JSON.stringify([rows.config, rows.years, rows.classes, rows.students, rows.marks, rows.comments, rows.assign, rows.profiles, rows.subs]);
+    const sig = JSON.stringify([rows.config, rows.years, rows.classes, rows.students, rows.marks, rows.comments, rows.assign, rows.profiles, rows.subs, rows.activePeriod]);
     CLOUD.profiles = rows.profiles; CLOUD.subs = rows.subs; CLOUD.allAssign = rows.assign; CLOUD.assign = rows.assign.filter(a => a.teacher_id === CLOUD.user.id);
     if (sig === CLOUD.sig && !force) return;
     if (CLOUD.dirty && !force) return;
-    CLOUD.sig = sig; cloudBuild(rows); CLOUD.last = snapshot(); CLOUD.dirty = false; CLOUD.err = ''; setStatus('saved'); render();
+    CLOUD.sig = sig; cloudBuild(rows, false); CLOUD.last = snapshot(); CLOUD.dirty = false; CLOUD.err = ''; setStatus('saved'); render();
   } catch (e) { /* stay on the screen we have; the next refresh tries again */ }
+}
+
+async function setSchoolActivePeriod() {
+  if (!CLOUD.on || !(isAdmin() || isStaff())) return;
+  const year = String(DB.current.year || '').trim(), term = Number(DB.current.term);
+  if (!year || !DB.years[year] || ![1, 2, 3].includes(term)) { await say('Choose a valid academic year and term first.'); return; }
+  if (CLOUD.activePeriod && CLOUD.activePeriod.academic_year === year && Number(CLOUD.activePeriod.term) === term) return;
+  if (CLOUD.dirty || CLOUD.busy) {
+    clearTimeout(CLOUD.timer);
+    await cloudPush();
+    if (CLOUD.dirty || CLOUD.busy) { await say('Please wait until the existing changes are saved before changing the school-wide period.'); return; }
+  }
+  if (!await ask('Set Academic year ' + year + ', Term ' + term + ' as the active period for the whole school? Teachers will automatically move to this period and will not be able to choose another one. Existing marks and reports will remain saved.', { ok: 'Set active period', cancel: 'Cancel', danger: false })) return;
+  try {
+    const r = await CLOUD.sb.from('active_academic_period').upsert({ id: 1, academic_year: year, term, updated_by: CLOUD.user.id }).select('*').single();
+    if (r.error) throw r.error;
+    CLOUD.activePeriod = r.data;
+    renderHeader();
+    await say('The school-wide active period is now ' + year + ', Term ' + term + '. Teachers will see it automatically.');
+  } catch (e) {
+    await say('The active period could not be changed: ' + friendly(e) + '\n\nMake sure the active academic-period SQL migration has been run in Supabase.');
+  }
 }
 
 /* ---------- saving (only what changed is sent) ---------- */
@@ -3786,7 +3836,7 @@ async function cloudSignOut() {
   if (CLOUD.dirty && !await ask('Some changes could not be saved yet and will be lost if you sign out. Sign out anyway?', { ok: 'Sign out anyway', danger: true })) return;
   try { await CLOUD.sb.auth.signOut(); } catch (e) {}
   try { if (CLOUD.user) sessionStorage.removeItem('rcm_greet_' + CLOUD.user.id); } catch (e) {}
-  CLOUD.user = null; CLOUD.profile = null; CLOUD.ready = false; CLOUD.dirty = false; CLOUD.assign = []; CLOUD.allAssign = []; CLOUD.subs = []; CLOUD.profiles = []; CLOUD.last = new Map();
+  CLOUD.user = null; CLOUD.profile = null; CLOUD.activePeriod = null; CLOUD.ready = false; CLOUD.dirty = false; CLOUD.assign = []; CLOUD.allAssign = []; CLOUD.subs = []; CLOUD.profiles = []; CLOUD.last = new Map();
   DB = defaults(); DB.years[String(new Date().getFullYear())] = { classes: [], students: [], marks: {}, comments: {} }; DB.current.year = Object.keys(DB.years)[0];
   $('view').innerHTML = ''; $('acct').innerHTML = ''; showWelcomePage();
 }
