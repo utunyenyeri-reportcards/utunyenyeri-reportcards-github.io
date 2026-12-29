@@ -1897,14 +1897,14 @@ function cardModel(x, cls, scope, term, ctx) {
   const nm = r => r.subj.name.toUpperCase();
   let cols, rows, sums, bold, ysums = null;
   if (scope === 'term') {
-    let mid = 0, cat = 0, ex = 0, midE = 0, catE = 0, exE = false, midS = false, catS = false, exS = false, mxMid = 0, mxCat = 0, mxEx = 0;
+    let mid = 0, cat = 0, ex = 0, midE = 0, catE = 0, exE = false, midS = false, catS = false, exS = false, mxMid = 0, mxCat = 0, mxEx = 0, exM = 0;
     rows = s.rows.map(r => {
       const m = (marks[r.subj.id] || {})[term] || {}, mx = smax(r.subj, term);
       const vm = num(m.mid), vc = num(m.cat), ve = num(m.exam);
       midS = midS || !!assessmentStatus(m, 'mid'); catS = catS || !!assessmentStatus(m, 'cat'); exS = exS || !!assessmentStatus(m, 'exam');
       if (vm !== null && +mx.mid > 0) { mid += vm; midE += +mx.mid; }
       if (vc !== null && +mx.cat > 0) { cat += vc; catE += +mx.cat; }
-      if (ve !== null && +mx.exam > 0) { ex += ve; exE = true; }
+      if (ve !== null && +mx.exam > 0) { ex += ve; exE = true; exM += +mx.exam; }
       mxMid += +mx.mid || 0; mxCat += +mx.cat || 0; mxEx += +mx.exam || 0;
       return [cT(nm(r)), +mx.mid === +mx.cat ? cNum(mx.mid) : cT(r1(mx.mid) + ' / ' + r1(mx.cat)), cMarkStatus(m, 'mid', mx.mid), cMarkStatus(m, 'cat', mx.cat), cNum(mx.exam), cMarkStatus(m, 'exam', mx.exam), r.has ? (r.max > 0 ? cNum(r.max) : cT('-')) : cT(''), r.has ? (r.max > 0 ? cNum(r.score) : cT('-')) : cT('')];
     });
@@ -1912,8 +1912,8 @@ function cardModel(x, cls, scope, term, ctx) {
     bold = 7;
     sums = [
       [cT('Total'), mxMid === mxCat ? cNum(mxMid) : cT(r1(mxMid) + ' / ' + r1(mxCat)), midE ? cNum(mid) : (midS ? cT('-') : cT('')), catE ? cNum(cat) : (catS ? cT('-') : cT('')), cNum(mxEx), exE ? cNum(ex) : (exS ? cT('-') : cT('')), s.counted ? (s.totalMax > 0 ? cNum(s.totalMax) : cT('-')) : cT(''), s.counted ? (s.totalMax > 0 ? cNum(s.total) : cT('-')) : cT('')],
-      [cT('Average', 2), midS ? cT('-') : midE ? cStar(cPct(mid / midE * 100), midE < mxMid - 1e-9) : cT(''), catS ? cT('-') : catE ? cStar(cPct(cat / catE * 100), catE < mxCat - 1e-9) : cT(''), s.avg === null ? (s.absent || (s.counted && s.totalMax === 0) ? cT('-', 4) : cT('', 4)) : cStar(cPct(s.avg, 4), !s.complete)],
-      [cT('Rank of: ' + ctx.main.n, 2), cRank(ctx.mid, st.id), cRank(ctx.cat, st.id), cRank(ctx.main, st.id, 4)]
+      [cT('Average', 2), midS ? cT('-') : midE ? cStar(cPct(mid / midE * 100), midE < mxMid - 1e-9) : cT(''), catS ? cT('-') : catE ? cStar(cPct(cat / catE * 100), catE < mxCat - 1e-9) : cT(''), exS ? cT('-', 2) : exM ? cStar(cPct(ex / exM * 100, 2), exM < mxEx - 1e-9) : cT('', 2), s.avg === null ? (s.absent || (s.counted && s.totalMax === 0) ? cT('-', 2) : cT('', 2)) : cStar(cPct(s.avg, 2), !s.complete)],
+      [cT('Rank of: ' + ctx.main.n, 2), cRank(ctx.mid, st.id), cRank(ctx.cat, st.id), cRank(ctx.exam, st.id, 2), cRank(ctx.main, st.id, 2)]
     ];
   } else if (scope === 'year') {
     const ts = [1, 2, 3].map(t => studentSummary(marks, cls.subjects, 'term', t, DB.settings));
@@ -2041,7 +2041,7 @@ function cardsSelection() {
   if (!studs.length) return { cls, studs, chosen: [], selected: [], scope, term };
   if (ui.rcStudent !== 'all' && !studs.find(s => s.id === ui.rcStudent)) ui.rcStudent = 'all';
   const ctx = { N: studs.length, main: rankCtx(studs, cls, scope, term) };
-  if (scope === 'term') { ctx.mid = rankCtx(studs, cls, 'mid', term); ctx.cat = rankCtx(studs, cls, 'cat', term); }
+  if (scope === 'term') { ctx.mid = rankCtx(studs, cls, 'mid', term); ctx.cat = rankCtx(studs, cls, 'cat', term); ctx.exam = rankCtx(studs, cls, 'exam', term); }
   if (scope === 'year') ctx.t = [1, 2, 3].map(t => rankCtx(studs, cls, 'term', t));
   const fl = ui.rcFilter;
   const keep = x => fl === 'pass' ? (x.sum.avg !== null && x.sum.avg + 1e-9 >= pass)
@@ -2055,6 +2055,9 @@ function cardsSelection() {
   return { cls, scope, term, studs, ctx, all, chosen, selected };
 }
 
+// wording on the download buttons: it always says how many cards will really be downloaded
+function cardsLabel(n, total) { return ui.rcStudent !== 'all' ? 'this report card' : n === 0 ? 'no report cards' : n === 1 ? '1 report card' : (n < total ? n : 'all ' + n) + ' report cards'; }
+
 function viewCards() {
   { const c0 = curClass(); if (c0 && CLOUD.on && !isAdmin() && !isStaff() && !seesAll(c0.id)) return `<div class="panel">Report cards need every subject of the class, so they are prepared by the class teacher or the administrator. You can enter your marks in <a href="#" data-tab="marks">Enter marks</a> and see your results in <a href="#" data-tab="results">Class results</a>.</div>`; }
   const sel = cardsSelection(); if (!sel) return needClass();
@@ -2065,7 +2068,7 @@ function viewCards() {
     ? `<div class="row logobox"><img src="${DB.school.logo}" alt="logo" style="height:44px"><span class="muted">School logo (shown above the report card title). Change it:</span><input type="file" accept="image/*" data-f="logo"><button class="small danger" data-act="delLogo">Remove logo</button></div>`
     : `<div class="logoprompt"><b>Add your school logo</b> so it appears above the report card title: <input type="file" accept="image/*" data-f="logo"> <span class="muted">(PNG or JPG. You can also add it later in Settings.)</span></div>`;
   const one = ui.rcStudent !== 'all';
-  const what = one ? 'this report card' : (selected.length === 1 ? '1 report card' : 'all ' + selected.length + ' report cards');
+  const what = cardsLabel(selected.length, chosen.length);
   return `<div class="panel noprint"><h2>Report cards – ${esc(cls.name)}</h2>${logoBox}<div class="row">
    <label>Print<select data-f="rcScope">${SCOPE_OPTS(scope)}</select></label>
    <label>Which report cards?<select data-f="rcStudent"><option value="all">All learners shown below (${chosen.length})</option>${studs.map(s => `<option value="${s.id}" ${ui.rcStudent === s.id ? 'selected' : ''}>Only: ${esc(s.name)}</option>`).join('')}</select></label>
@@ -3518,6 +3521,10 @@ function applyLiveFilter() {
   let shown = 0;
   els.forEach(el => { const ok = !q || el.dataset.name.includes(q); el.classList.toggle('hid', !ok); if (ok) shown++; });
   const c = $('qCount'); if (c) c.textContent = q ? shown + ' of ' + els.length + ' shown' : '';
+  // typing in “Find a learner” changes what will be downloaded, so the buttons must say so straight away
+  if (ui.tab === 'cards') [['pdfCards', 'PDF'], ['xlsxCards', 'Excel']].forEach(([act, type]) => {
+    const b = document.querySelector('#view [data-act="' + act + '"]'); if (b) b.textContent = '⬇ Download ' + type + ' – ' + cardsLabel(shown, els.length);
+  });
 }
 document.addEventListener('input', e => {
   const el = e.target;
