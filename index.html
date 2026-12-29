@@ -2007,8 +2007,84 @@ function viewClasses() {
   out += arrangePanel(cls) + `<div class="panel"><h2>Learners of ${esc(cls.name)} (${studs.length})</h2>
    <div class="row"><textarea id="bulkNames" rows="4" style="min-width:300px" placeholder="Paste or type names, one per line"></textarea><button data-act="addLearners">Add these learners</button></div>
    ${studs.length ? `<div class="row"><button class="ghost" data-act="arrOpen">↕ Arrange order…</button><button class="small danger" data-act="delAllStudents">Remove ALL learners from this class</button><span class="muted">Drag the ⠿ handle beside a class or learner to place it exactly where you want. Your order is saved automatically.</span></div>` : ''}
-   <div class="tablewrap"><table><thead><tr><th>#</th><th class="l">Name</th><th>ID no. (optional)</th><th>Date of birth</th><th>Place of birth</th><th>Class</th><th></th></tr></thead><tbody>${studs.map((s, i) => `<tr id="learner-row-${s.id}" class="drag-sort-item" draggable="true" data-sort-kind="learners" data-sort-id="${s.id}"><td><span class="drag-grip" title="Drag to reorder" aria-label="Drag to reorder">⠿</span> ${i + 1}</td><td class="l"><input data-f="stname" data-id="${s.id}" value="${esc(s.name)}" style="width:100%"></td><td><input data-f="stid" data-id="${s.id}" value="${esc(s.idno || '')}"></td><td><input type="date" data-f="stdob" data-id="${s.id}" value="${esc(s.dob || '')}"></td><td><input data-f="stpob" data-id="${s.id}" value="${esc(s.pob || '')}"></td><td><select data-f="stclass" data-id="${s.id}">${y.classes.map(c => `<option value="${c.id}" ${c.id === s.classId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></td><td><button class="small danger" data-act="delStudent" data-id="${s.id}">Remove</button></td></tr>`).join('')}</tbody></table></div></div>`;
+   <div class="tablewrap"><table><thead><tr><th>#</th><th class="l">Name</th><th>ID no. (optional)</th><th>Date of birth</th><th>Place of birth</th><th>Class</th><th></th></tr></thead><tbody>${studs.map((s, i) => `<tr id="learner-row-${s.id}" class="drag-sort-item" draggable="true" data-sort-kind="learners" data-sort-id="${s.id}"><td><span class="drag-grip" title="Drag to reorder" aria-label="Drag to reorder">⠿</span> ${i + 1}</td><td class="l"><input data-f="stname" data-id="${s.id}" value="${esc(s.name)}" style="width:100%"></td><td><input data-f="stid" data-id="${s.id}" value="${esc(s.idno || '')}"></td><td><input type="date" data-f="stdob" data-id="${s.id}" value="${esc(s.dob || '')}"></td><td><input data-f="stpob" data-id="${s.id}" value="${esc(s.pob || '')}"></td><td><span class="muted">${esc(cls.name)}</span></td><td><button class="small" data-act="transferLearner" data-id="${s.id}">Transfer learner</button> <button class="small danger" data-act="delStudent" data-id="${s.id}">Remove</button></td></tr>`).join('')}</tbody></table></div></div>`;
   return out;
+}
+
+/* ---------- safe learner transfer between compatible classes ---------- */
+function subjectKey(name) { return String(name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase(); }
+function hasSubjectMarks(entry) {
+  if (!entry || typeof entry !== 'object') return false;
+  return [1, 2, 3].some(t => {
+    const e = entry[t] || {};
+    return PARTS.some(part => num(e[part]) !== null || assessmentStatus(e, part));
+  });
+}
+function countSubjectAssessments(entry) {
+  let count = 0;
+  [1, 2, 3].forEach(t => {
+    const e = (entry || {})[t] || {};
+    PARTS.forEach(part => { if (num(e[part]) !== null || assessmentStatus(e, part)) count++; });
+  });
+  return count;
+}
+function checkTransferCompatibility(y, learner, destination) {
+  const source = y.classes.find(c => c.id === learner.classId);
+  if (!source || !destination) return { ok: false, issues: ['The source or destination class could not be found.'] };
+  const issues = [], sourceByName = new Map(), destByName = new Map();
+  if (!source.subjects.length || !destination.subjects.length) issues.push('Both classes must have a complete subject list before a learner can be transferred.');
+  source.subjects.forEach(sub => { const k = subjectKey(sub.name); if (!sourceByName.has(k)) sourceByName.set(k, []); sourceByName.get(k).push(sub); });
+  destination.subjects.forEach(sub => { const k = subjectKey(sub.name); if (!destByName.has(k)) destByName.set(k, []); destByName.get(k).push(sub); });
+  sourceByName.forEach((arr, k) => { if (!k || arr.length !== 1) issues.push('Source class has a blank or duplicate subject name: ' + (arr[0]?.name || '(blank)')); });
+  destByName.forEach((arr, k) => { if (!k || arr.length !== 1) issues.push('Destination class has a blank or duplicate subject name: ' + (arr[0]?.name || '(blank)')); });
+  const mapping = [];
+  const sourceSubjectIds = new Set(source.subjects.map(sub => sub.id));
+  Object.entries(y.marks[learner.id] || {}).forEach(([subjectId, entry]) => { if (!sourceSubjectIds.has(subjectId) && hasSubjectMarks(entry)) issues.push('Existing marks were found under a subject that is no longer listed in ' + source.name + '. Resolve this academic record before transferring.'); });
+  source.subjects.forEach(src => {
+    const k = subjectKey(src.name), matches = destByName.get(k) || [];
+    if (matches.length !== 1) { if (!matches.length) issues.push('Missing in ' + destination.name + ': ' + (src.name || '(unnamed subject)')); return; }
+    const dst = matches[0];
+    [1, 2, 3].forEach(term => {
+      const a = smax(src, term), b = smax(dst, term);
+      PARTS.forEach(part => {
+        if (Number(a[part] || 0) !== Number(b[part] || 0)) issues.push(src.name + ' · Term ' + term + ' · ' + part.toUpperCase() + ' maximum: ' + Number(a[part] || 0) + ' in ' + source.name + ' versus ' + Number(b[part] || 0) + ' in ' + destination.name);
+      });
+    });
+    const sourceEntry = (y.marks[learner.id] || {})[src.id];
+    const destEntry = (y.marks[learner.id] || {})[dst.id];
+    if (dst.id !== src.id && hasSubjectMarks(destEntry)) issues.push('Destination already contains marks for ' + dst.name + ' under this learner. Resolve those records before transferring.');
+    mapping.push({ src, dst, sourceEntry });
+  });
+  destByName.forEach((arr, k) => { if (!sourceByName.has(k)) issues.push('Additional subject in ' + destination.name + ': ' + (arr[0]?.name || '(unnamed subject)')); });
+  return { ok: issues.length === 0, issues, source, destination, mapping,
+    markCount: mapping.reduce((n, x) => n + countSubjectAssessments(x.sourceEntry), 0) };
+}
+async function transferLearner(id) {
+  if (!isAdmin()) { await say('Only the Administrator can transfer learners between classes.'); return; }
+  const y = Y(), learner = y.students.find(st => st.id === id);
+  if (!learner) { await say('This learner could not be found.'); return; }
+  const choices = y.classes.filter(c => c.id !== learner.classId);
+  if (!choices.length) { await say('There is no other class available in this academic year.'); return; }
+  const destinationId = await dialog({ message: 'Select the destination class for ' + learner.name + '.', select: true, options: choices.map(c => [c.id, c.name]), def: choices[0].id, ok: 'Check compatibility', cancel: 'Cancel' });
+  if (!destinationId) return;
+  const destination = y.classes.find(c => c.id === destinationId);
+  if (y.students.some(st => st.id !== learner.id && st.classId === destinationId && String(st.name || '').trim().toLowerCase() === String(learner.name || '').trim().toLowerCase())) { await say('A learner with the same name already exists in ' + destination.name + '. Resolve the duplicate before transferring.'); return; }
+  const check = checkTransferCompatibility(y, learner, destination);
+  if (!check.ok) {
+    await say('TRANSFER BLOCKED\n\n' + check.source.name + ' → ' + destination.name + '\n\nThe academic structures are not compatible. No changes have been made.\n\n' + check.issues.map((x, i) => (i + 1) + '. ' + x).join('\n'));
+    return;
+  }
+  const message = 'IMPORTANT: You are about to transfer ' + learner.name + '.\n\nFrom: ' + check.source.name + '\nTo: ' + destination.name + '\nSubjects checked: ' + check.mapping.length + '\nAssessment marks/status records to transfer: ' + check.markCount + '\n\nAll three terms have matching subject names and CAT, MID and Exam maximum marks. The learner will leave the source class and join the destination class. Existing marks will be moved to the matching destination subjects. Class results and positions will recalculate.\n\nContinue?';
+  if (!await ask(message, { ok: 'Confirm transfer', danger: true })) return;
+  const learnerMarks = y.marks[learner.id] || {};
+  // Stage all destination entries first; only mutate after the complete mapping is ready.
+  const staged = check.mapping.map(({ src, dst, sourceEntry }) => ({ src, dst, value: sourceEntry ? JSON.parse(JSON.stringify(sourceEntry)) : null }));
+  staged.forEach(({ src, dst, value }) => { if (value && dst.id !== src.id) learnerMarks[dst.id] = value; });
+  staged.forEach(({ src, dst, value }) => { if (value && dst.id !== src.id) delete learnerMarks[src.id]; });
+  y.marks[learner.id] = learnerMarks;
+  learner.classId = destination.id;
+  save(); render();
+  await say(learner.name + ' has been transferred successfully from ' + check.source.name + ' to ' + destination.name + '. ' + check.markCount + ' assessment mark/status record(s) were transferred.');
 }
 
 /* ---------- selected-class learner register exports ---------- */
@@ -2925,6 +3001,7 @@ document.addEventListener('click', async e => {
     });
     return;
   }
+  if (act === 'transferLearner') { await transferLearner(id); return; }
   if (await cloudAct(act, b)) return;
   switch (act) {
     case 'newYear': await newYear(); break;
@@ -3112,11 +3189,7 @@ document.addEventListener('change', async e => {
     case 'mkSort': ui.mkSort = el.value; render(); break;
     case 'resSort': ui.resSort = el.value; render(); break;
     case 'logo': setLogo(el.files[0]); el.value = ''; break;
-    case 'stclass': {
-      const s = y.students.find(s => s.id === el.dataset.id);
-      if (y.students.some(x => x.id !== s.id && x.classId === el.value && x.name.trim().toLowerCase() === s.name.trim().toLowerCase())) { el.value = s.classId; await say('A learner with this name already exists in the selected class.'); return; }
-      if (!await ask(s.name + ' will move to the selected class. Marks entered under the old class\'s subjects will not carry over to the new class. Continue?')) { el.value = s.classId; return; }
-      s.classId = el.value; save(); render(); break; }
+    case 'stclass': { const s = y.students.find(s => s.id === el.dataset.id); if (s) el.value = s.classId; break; }
     case 'school': DB.school[el.dataset.k] = el.value.trim(); save(); renderHeader(); break;
     case 'promo': { const cls = curClass(), v = num(el.value); if (!cls) { say('Select a class first.'); return; } if (v === null || v < 0 || v > 100) { say('The deliberation mark must be between 0 and 100.'); el.value = promoMark(cls.id); return; } cls.promoPct = v; save(); break; }
     case 'pass': { const cls = curClass(), v = num(el.value); if (!cls) { say('Select a class first.'); return; } if (v === null || v < 0 || v > 100) { say('The pass mark must be between 0 and 100.'); el.value = passMark(cls.id); return; } cls.passPct = v; save(); break; }
