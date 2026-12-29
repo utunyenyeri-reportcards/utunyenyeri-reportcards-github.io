@@ -56,7 +56,7 @@ input.mk.bad{border-color:var(--bad);background:#fde7e5}
 .proc th.rot{height:125px;width:30px;padding:0;vertical-align:bottom;text-align:center}
 .proc th.rot span{display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg);padding:4px 0;font-size:11px}
 .proc tr.mx td{font-weight:700}
-.proc tfoot td{font-family:"Times New Roman",serif}
+.proc tfoot td{font-family:Arial,Helvetica,sans-serif}
 .proc .done{margin:30px 0 0 55%;font-size:12px;line-height:1.8}
 @media print{.proc{border:none;padding:0;border-radius:0;margin:0;overflow:visible}.proc thead{display:table-header-group}.proc tr{break-inside:avoid}.proc th{background:#fff!important}}
 .cards{max-width:780px;margin:0 auto}
@@ -1217,13 +1217,18 @@ function studentSummary(ms, subjects, scope, term, settings) {
   });
   const complete = applicable.length > 0 && applicable.every(r => r.has && r.complete);
   // Never present a partial full-term or annual calculation as the learner's final average.
-  const avg = complete && totalMax > 0 ? total / totalMax * 100 : null;
+  // A learner who missed (or was transferred for) any assessment is not compared with the others: no average, no position.
+  const absent = applicable.some(r => (scope === 'year' ? [1, 2, 3] : [term]).some(t => {
+    const e = (((ms && ms[r.subj.id]) || {})[t]) || {};
+    return (scope === 'term' || scope === 'year' ? PARTS : [scope]).some(p => Number(smax(r.subj, t)[p]) > 0 && num(e[p]) === null && assessmentStatus(e, p));
+  }));
+  const avg = complete && !absent && totalMax > 0 ? total / totalMax * 100 : null;
   const completedRows = have.filter(r => r.complete && r.pct !== null);
   const passed = completedRows.filter(r => r.pct + 1e-9 >= settings.passPct).length;
   return {
     rows, total, totalMax, avg, counted: have.length, passed,
     success: complete && completedRows.length ? passed / completedRows.length * 100 : null,
-    complete,
+    complete, absent,
     grade: avg === null ? null : gradeFor(avg, settings.bands)
   };
 }
@@ -1529,9 +1534,133 @@ function viewMarks() {
   <div class="row"><label>Assessment you are entering&nbsp;<select id="selPart" data-f="part">${opt('mid')}${opt('cat')}${opt('exam')}</select></label>
   <span class="muted"><b>Learner order:</b> follows Classes &amp; learners automatically</span><button class="ghost" data-act="arrOpen" title="Put the learners in the order you want">↕ Arrange order…</button>${findBox()}
   <button class="ghost" data-act="pasteMarks">Paste marks from spreadsheet</button><button class="save-marks-btn" data-act="manualSave" type="button">✓ Save marks</button>
-  <button class="b-pdf" data-act="pdfMarks" title="Quotation sheet of the marks shown here">⬇ Marks sheet (PDF)</button><button class="b-xls" data-act="xlsxMarks" title="Quotation sheet of the marks shown here">⬇ Marks sheet (Excel)</button>
+  <button class="b-pdf" data-act="pdfMarks" title="Quotation sheet of the marks shown here">⬇ Marks sheet (PDF)</button><button class="b-xls" data-act="xlsxMarks" title="Quotation sheet of the marks shown here">⬇ Marks sheet (Excel)</button>${!isAdmin() ? '<button class="ghost" type="button" data-act="printTeacherMarks" title="Print the marks currently shown">🖨️ Print marks</button>' : ''}
   <span class="muted">Type a mark and press Enter (moves down) or Tab (moves right). Leave blank if the child has no mark yet; type 0 for a real zero. Use ⋯ to record “Missed” or “Sent to other school” without entering zero. Marks above the maximum are refused. Changes also save automatically; press <b>Save marks</b> to confirm they are safely stored. <b>To enter many at once:</b> copy a block of marks in Excel, click the first cell here and press Ctrl+V, or use “Paste marks from spreadsheet”.</span></div>
   <div class="tablewrap"><table class="mktab"><thead><tr><th>#</th><th class="l">Learner</th>${subjHeaderCells(vs, part, term)}<th>Total</th><th>%</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+}
+/* ---------- teacher marks printing ---------- */
+// One A4 portrait page, whatever the number of learners and subjects. The sheet is drawn as a single picture
+// measured in millimetres, so the browser can only scale it, never split it over several pages.
+function teacherSheetSVG(d) {
+  const PW = 210, PH = 297, M = 8, W = PW - 2 * M, PAD = 1.1;
+  const tw = (t, size, bold) => textW(t, bold ? 'HB' : 'H', size);
+  const out = [];
+  // text is narrowed only if it would otherwise not fit in its space
+  const text = (t, x, y, size, o = {}) => {
+    if (t === '') return;
+    const need = tw(t, size, o.bold), max = o.max || W;
+    out.push(`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-size="${size.toFixed(2)}" text-anchor="${o.align || 'middle'}"${o.bold ? ' font-weight="bold"' : ''}${need > max ? ` textLength="${max.toFixed(2)}" lengthAdjust="spacingAndGlyphs"` : ''}${o.turn ? ` transform="rotate(-90 ${x.toFixed(2)} ${y.toFixed(2)})"` : ''}>${esc(t)}</text>`);
+  };
+  const line = (x1, y1, x2, y2, w) => out.push(`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="#444" stroke-width="${w || 0.2}"/>`);
+
+  text(d.school, PW / 2, M + 5, 5, { bold: true });
+  text(d.title, PW / 2, M + 10.5, 3.6, { bold: true });
+  text(d.printed, PW / 2, M + 14.5, 2.5);
+  const top = M + 17, height = PH - M - top, n = Math.max(1, d.rows.length), cols = d.subjects.length;
+
+  // header: subject names across when they fit, otherwise all turned upright
+  const sizes = fs => {
+    const num = tw(String(n), fs) + 2 * PAD;
+    const name = Math.max(tw('Learner', fs, true), ...d.rows.map(r => tw(r.name, fs))) + 2 * PAD;
+    const total = Math.max(tw('Total', fs, true), ...d.rows.map(r => tw(r.total, fs, true))) + 2 * PAD;
+    const pct = Math.max(tw('%', fs, true), ...d.rows.map(r => tw(r.pct, fs, true))) + 2 * PAD;
+    const value = Math.max(tw('00.0', fs), ...d.rows.flatMap(r => r.marks.map(v => tw(v, fs)))) + 2 * PAD;
+    return { num, name, total, pct, value };
+  };
+  // the largest single font size that suits both the row height and the page width
+  let fs = Math.min(4.6, height / (n + 2) * 0.66), s = sizes(fs);
+  const minSubject = () => cols * Math.min(s.value, 16);
+  while (fs > 1.4 && s.num + Math.min(s.name, W * 0.42) + s.total + s.pct + minSubject() > W) { fs -= 0.05; s = sizes(fs); }
+  const nameW = Math.min(s.name, W * 0.42), rest = W - s.num - s.total - s.pct;
+  // with few subjects the spare width goes to the learner names; with many, subjects share it equally
+  const subW = cols ? Math.min(32, (rest - nameW) / cols) : 0;
+  const nameCol = rest - subW * cols;
+
+  const hs = Math.min(3.4, Math.max(fs, 2));
+  const wrap = (t, width) => { const lines = []; t.split(/\s+/).forEach(w => { const last = lines[lines.length - 1]; if (last && tw(last + ' ' + w, hs, true) <= width) lines[lines.length - 1] = last + ' ' + w; else lines.push(w); }); return lines; };
+  const wrapped = d.subjects.map(x => wrap(x.name, subW - 1.2));
+  const upright = d.subjects.some((x, i) => wrapped[i].length > 3 || wrapped[i].some(l => tw(l, hs, true) > subW - 1.2));
+  const headH = upright ? Math.min(48, Math.max(12, ...d.subjects.map(x => tw(x.name, hs, true) + 7)))
+    : Math.max(9, ...wrapped.map(l => (l.length + 1) * hs * 1.15 + 2.5));
+  // every row has the same height; small classes are not stretched beyond a comfortable size
+  const rowH = Math.min(Math.max(7.5, fs * 2.2), (height - headH) / n);
+  const bodySize = Math.min(fs, rowH * 0.72);
+
+  const widths = [s.num, nameCol, ...d.subjects.map(() => subW), s.total, s.pct], xs = [M];
+  widths.forEach(w => xs.push(xs[xs.length - 1] + w));
+  const bottom = top + headH + rowH * n;
+  out.push(`<rect x="${M}" y="${top}" width="${W}" height="${headH}" fill="#e9eef5"/>`);
+  xs.forEach((x, i) => line(x, top, x, bottom, i === 0 || i === xs.length - 1 ? 0.35 : 0.2));
+  line(M, top, M + W, top, 0.35); line(M, top + headH, M + W, top + headH, 0.35);
+  for (let r = 1; r <= n; r++) line(M, top + headH + r * rowH, M + W, top + headH + r * rowH, r === n ? 0.35 : 0.15);
+
+  const mid = (y, h, size) => y + h / 2 + size * 0.35;
+  text('#', (xs[0] + xs[1]) / 2, mid(top, headH, hs), hs, { bold: true });
+  text('Learner', xs[1] + PAD, mid(top, headH, hs), hs, { bold: true, align: 'start' });
+  d.subjects.forEach((x, i) => {
+    const cx = (xs[i + 2] + xs[i + 3]) / 2, maxSize = Math.min(hs, 2.6);
+    text(x.max, cx, top + headH - 1.4, maxSize, { max: subW - 0.6 });
+    if (upright) {
+      const size = Math.min(hs, subW * 0.8);
+      text(x.name, cx + size * 0.35, top + headH - 5.2, size, { bold: true, turn: true, align: 'start', max: headH - 6.2 });
+    } else {
+      const lh = hs * 1.15, block = wrapped[i].length * lh, start = top + (headH - 3.5 - block) / 2 + hs * 0.9;
+      wrapped[i].forEach((l, j) => text(l, cx, start + j * lh, hs, { bold: true, max: subW - 0.8 }));
+    }
+  });
+  ['Total', '%'].forEach((t, i) => text(t, (xs[cols + 2 + i] + xs[cols + 3 + i]) / 2, mid(top, headH, hs), hs, { bold: true, max: widths[cols + 2 + i] - 0.6 }));
+
+  d.rows.forEach((r, k) => {
+    const y = mid(top + headH + k * rowH, rowH, bodySize);
+    text(r.no, (xs[0] + xs[1]) / 2, y, bodySize);
+    text(r.name, xs[1] + PAD, y, bodySize, { align: 'start', max: nameCol - 2 * PAD });
+    r.marks.forEach((v, i) => text(v, (xs[i + 2] + xs[i + 3]) / 2, y, bodySize, { max: subW - 1.8 }));
+    text(r.total, (xs[cols + 2] + xs[cols + 3]) / 2, y, bodySize, { bold: true, max: s.total - 0.6 });
+    text(r.pct, (xs[cols + 3] + xs[cols + 4]) / 2, y, bodySize, { bold: true, max: s.pct - 0.6 });
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PW} ${PH}" preserveAspectRatio="xMidYMin meet" font-family="Arial, Helvetica, sans-serif" fill="#000">${out.join('')}</svg>`;
+}
+function printTeacherMarks() {
+  if (isAdmin() || isStaff()) return;
+  const table = document.querySelector('#view table.mktab');
+  const heading = table && table.closest('.panel').querySelector('h2');
+  if (!table || !heading) return;
+  ['teacherMarksPrintRoot', 'teacherMarksPrintStyle'].forEach(id => { const el = document.getElementById(id); if (el) el.remove(); });
+  const clean = t => String(t || '').replace(/\s+/g, ' ').trim();
+  const subjects = Array.from(table.tHead.rows[0].cells).slice(2, -2).map(th => {
+    const small = th.querySelector('small'), name = clean(Array.from(th.childNodes).filter(x => x !== small).map(x => x.textContent).join(' '));
+    return { name, max: small ? clean(small.textContent) : '' };
+  });
+  const rows = Array.from(table.tBodies[0].rows).map(tr => {
+    const c = Array.from(tr.cells);
+    return {
+      no: clean(c[0].textContent), name: clean(c[1].textContent), total: clean(c[c.length - 2].textContent), pct: clean(c[c.length - 1].textContent),
+      marks: c.slice(2, -2).map(td => {
+        const value = clean((td.querySelector('input.mk') || {}).value), status = clean((td.querySelector('.mk-status') || {}).textContent);
+        return value || ({ MISSED: 'MISS.', TRANSFERRED: 'TRANS.' })[status] || status;
+      })
+    };
+  });
+  const root = document.createElement('section');
+  root.id = 'teacherMarksPrintRoot';
+  root.innerHTML = teacherSheetSVG({ school: (DB.school && DB.school.name) || 'School', title: clean(heading.textContent), printed: 'Printed on ' + new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }), subjects, rows });
+  const style = document.createElement('style');
+  style.id = 'teacherMarksPrintStyle';
+  style.textContent = `
+    #teacherMarksPrintRoot { display:none; }
+    @media print {
+      @page { size:A4 portrait; margin:0; }
+      html, body { width:auto !important; height:auto !important; min-height:0 !important; margin:0 !important; padding:0 !important; background:#fff !important; overflow:hidden !important; }
+      body::before, body::after { display:none !important; content:none !important; }
+      body.teacher-marks-printing > *:not(#teacherMarksPrintRoot) { display:none !important; }
+      body.teacher-marks-printing #teacherMarksPrintRoot { display:block !important; margin:0 !important; padding:0 !important; }
+      #teacherMarksPrintRoot svg { display:block; width:100%; height:99vh; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+    }`;
+  document.head.appendChild(style);
+  document.body.appendChild(root);
+  document.body.classList.add('teacher-marks-printing');
+  window.addEventListener('afterprint', () => { document.body.classList.remove('teacher-marks-printing'); root.remove(); style.remove(); }, { once: true });
+  window.print();
 }
 /* ---------- submitting marks (teacher) ---------- */
 function missingMarks(subjects, studs, term, part) {
@@ -1628,8 +1757,8 @@ function updateRow(stId) {
   const cls = curClass(); if (!cls) return;
   const s = studentSummary(Y().marks[stId], visSubjects(cls), ui.part, DB.current.term, DB.settings);
   const t = $('tot-' + stId), p = $('pct-' + stId);
-  if (t) t.textContent = s.avg === null ? '' : `${r1(s.total)}/${r1(s.totalMax)}`;
-  if (p) p.textContent = s.avg === null ? '' : fmt(s.avg);
+  if (t) t.textContent = s.avg === null && !(s.absent && s.complete && s.totalMax > 0) ? '' : `${r1(s.total)}/${r1(s.totalMax)}`;
+  if (p) p.textContent = s.avg === null ? (s.absent && s.complete ? '-' : '') : fmt(s.avg);
 }
 
 const SCOPE_OPTS = k => ['mid', 'cat', 'exam', 'term', 'year'].map(x => `<option value="${x}" ${k === x ? 'selected' : ''}>${x === 'term' ? 'Full term (CAT + Midterm + Exam)' : x === 'year' ? 'Whole year (Terms 1–3)' : 'Only ' + PART_LABEL[x]}</option>`).join('');
@@ -1652,7 +1781,7 @@ function resultsModel() {
   const period = scope === 'year' ? 'Whole year' : ordinal(term) + ' Term' + (scope === 'term' ? '' : ' – ' + PART_LABEL[scope]);
   const avgLabel = scope === 'year' ? 'Year' : scope === 'term' ? ordinal(term) : PART_LABEL[scope];
   const rows = sortLearners(cr.list, ui.resSort).map(x => ({
-    st: x.st, pos: x.pos === null && x.sum.counted > 0 && x.sum.totalMax === 0 ? '-' : x.pos, name: x.st.name.toUpperCase(),
+    st: x.st, pos: x.pos === null && (x.sum.absent || (x.sum.counted > 0 && x.sum.totalMax === 0)) ? '-' : x.pos, name: x.st.name.toUpperCase(),
     cells: x.sum.rows.map((r, i) => {
       const subj = subs[i], marks = (Y().marks[x.st.id] || {})[subj.id] || {};
       const statusParts = [];
@@ -1662,18 +1791,31 @@ function resultsModel() {
         const entry = marks[t] || {};
         partsToCheck.forEach(part => {
           const status = assessmentStatus(entry, part);
-          if (status) statusParts.push({ label: PART_LABEL[part], status });
+          if (status && num(entry[part]) === null && +smax(subj, t)[part] > 0) statusParts.push({ label: PART_LABEL[part] + (scope === 'year' ? ' (Term ' + t + ')' : ''), status });
         });
       });
       return { ...(r.has ? (r.max > 0 ? { n: r1(r.score), partial: !r.complete } : { n: '-' }) : { n: '' }), statuses: statusParts };
     }),
-    total: x.sum.avg === null ? (x.sum.counted && x.sum.totalMax === 0 ? '-' : null) : r1(x.sum.total),
-    avg: x.sum.avg === null ? (x.sum.counted && x.sum.totalMax === 0 ? '-' : null) : r1(x.sum.avg), inc: x.sum.avg !== null && !x.sum.complete
+    total: x.sum.absent && x.sum.complete ? (x.sum.totalMax > 0 ? r1(x.sum.total) : '-') : x.sum.avg === null ? (x.sum.counted && x.sum.totalMax === 0 ? '-' : null) : r1(x.sum.total),
+    avg: x.sum.avg === null ? ((x.sum.absent && x.sum.complete) || (x.sum.counted && x.sum.totalMax === 0) ? '-' : null) : r1(x.sum.avg), inc: x.sum.avg !== null && !x.sum.complete
   }));
   const colTot = subs.map((s, i) => r1(cr.list.reduce((a, x) => a + (x.sum.rows[i].has ? x.sum.rows[i].score : 0), 0)));
-  const grand = r1(cr.list.reduce((a, x) => a + (x.sum.avg === null ? 0 : x.sum.total), 0));
+  const grand = r1(cr.list.reduce((a, x) => a + (x.sum.avg === null && !(x.sum.absent && x.sum.complete) ? 0 : x.sum.total), 0));
+  // missed / transferred marks get a small symbol, explained once under the table
+  const symbols = ['†', '‡', '§', '¶', '•', '¤', '°', '^', '~', '+'], keys = [];
+  rows.forEach(row => row.cells.forEach(c => {
+    if (!c.statuses.length) return;
+    const text = ['missed', 'transferred'].map(kind => {
+      const list = c.statuses.filter(z => z.status === kind).map(z => z.label);
+      return list.length ? kind + ' ' + (list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' : '') + list[list.length - 1] : '';
+    }).filter(Boolean).join('; ');
+    let i = keys.indexOf(text); if (i < 0) i = keys.push(text) - 1;
+    c.sym = symbols[i % symbols.length] + (i >= symbols.length ? String(Math.floor(i / symbols.length) + 1) : '');
+    c.v = c.n + c.sym;
+  }));
+  const legend = keys.length ? keys.map((t, i) => symbols[i % symbols.length] + (i >= symbols.length ? String(Math.floor(i / symbols.length) + 1) : '') + ' ' + t).join('     ') + '.     Learners with a missed or transferred assessment are not ranked (-).' : '';
   return {
-    cls, scope, term, cr, st, period, avgLabel,
+    cls, scope, term, cr, st, period, avgLabel, legend,
     note: st.incomplete ? '* Incomplete: marks are missing for ' + st.incomplete + ' learner' + (st.incomplete === 1 ? '' : 's') + '. Final averages, pass/fail and success-rate figures are shown only after all applicable marks are entered. Positions are shown once every learner’s marks are complete.' : '',
     left: [sc.name.toUpperCase(), (sc.address || '').toUpperCase(), sc.phone || ''],
     right: ['School Year: ' + DB.current.year, period, 'Class: ' + cls.name, 'Avg ' + avgLabel + ': ' + ff(st.mean) + (st.mean === null ? '' : '%')],
@@ -1688,7 +1830,7 @@ function viewResults() {
   const m = resultsModel(), st = m.st, n = m.subjects.length, pass = passMark(cls.id);
   // Printing: the whole list must fit on ONE A4 sheet. The text size and row padding are chosen from the number of learners
   // and from how many lines each name needs (names that wrap take more height), shrinking only as much as necessary.
-  const avail = 1047 - 76 - 112 - 72 - (m.note ? 46 : 0) - 34, nameW = 0.29 * 714 - 10;
+  const avail = 1047 - 76 - 112 - 72 - (m.note ? 46 : 0) - (m.legend ? 40 : 0) - 34, nameW = 0.29 * 714 - 10;
   const cx = (viewResults._cv = viewResults._cv || document.createElement('canvas')).getContext('2d');
   const linesOf = (txt, px) => { cx.font = '400 ' + px + 'px Arial,Helvetica,sans-serif'; let n = 1, w = 0; const sp = cx.measureText(' ').width; String(txt).split(/\s+/).forEach(wd => { const ww = cx.measureText(wd).width; if (ww > nameW) { n += Math.floor(ww / nameW); w = ww % nameW; return; } if (w && w + sp + ww > nameW) { n++; w = ww; } else w = w ? w + sp + ww : ww; }); return n; };
   let pfs = 12.5, ppad = 2, need = 0;
@@ -1700,11 +1842,12 @@ function viewResults() {
   }
   const procVars = `--pfs:${pfs.toFixed(2)}px;--ppad:${ppad.toFixed(2)}px;--pdone:${Math.round(Math.max(14, Math.min(60, avail - need + 28)))}px`;
   const rows = m.rows.map(x => `<tr data-name="${esc((x.st.name + ' ' + (x.st.idno || '')).toLowerCase())}"><td>${x.pos === null ? '' : x.pos}</td><td class="nm">${esc(x.name)}</td>` +
-    x.cells.map(c => `<td>${c ? c.n + (c.partial ? '<span class="noprint">*</span>' : '') + (c.statuses && c.statuses.length ? c.statuses.map(z => `<div class="missed-result" style="font-size:9px;font-weight:700;color:${z.status === 'missed' ? '#b45309' : '#64748b'};white-space:normal">${statusLabel(z.status)} · ${esc(z.label)}</div>`).join('') : '') : ''}</td>`).join('') +
+    x.cells.map(c => `<td>${c ? (c.v !== undefined ? c.v : c.n) + (c.partial ? '<span class="noprint">*</span>' : '') : ''}</td>`).join('') +
     `<td>${x.total === null ? '' : x.total}</td><td>${x.avg === null ? '' : (typeof x.avg === 'number' ? x.avg.toFixed(1) + '%' : x.avg) + (x.inc ? ' *' : '')}</td></tr>`).join('');
+  const pc = v => ff(v) === '' ? '' : ff(v).replace('100.0', '100') + '%';
   const foot = `<tr><td colspan="2" class="nm">Total</td>${m.foot.total.map(v => `<td>${v}</td>`).join('')}<td>${m.foot.grand}</td><td></td></tr>
-   <tr><td colspan="2" class="nm">Success rate</td>${m.foot.success.map(v => `<td>${ff(v)}</td>`).join('')}<td>${ff(m.foot.successAll)}</td><td></td></tr>
-   <tr><td colspan="2" class="nm">Average</td>${m.foot.avg.map(v => `<td>${ff(v)}</td>`).join('')}<td>${ff(m.foot.avgAll)}</td><td></td></tr>`;
+   <tr><td colspan="2" class="nm">Success rate</td>${m.foot.success.map(v => `<td>${pc(v)}</td>`).join('')}<td>${pc(m.foot.successAll)}</td><td></td></tr>
+   <tr><td colspan="2" class="nm">Average</td>${m.foot.avg.map(v => `<td>${pc(v)}</td>`).join('')}<td>${pc(m.foot.avgAll)}</td><td></td></tr>`;
   const incomplete = m.cr.list.some(x => x.sum.avg !== null && !x.sum.complete);
   const bars = m.cr.subjStats.map(s => { const v = s.mean === null ? 0 : Math.max(0, Math.min(100, s.mean)); return `<div class="bar"><span class="bl">${esc(s.subj.name)}</span><div class="bt"><i class="${s.mean !== null && s.mean + 1e-9 < pass ? 'low' : ''}" style="width:${v}%"></i><u style="left:${pass}%" title="Pass mark ${pass}%"></u></div><b>${s.mean === null ? '–' : ff(s.mean) + '%'}</b></div>`; }).join('');
   const onlyMine = CLOUD.on && !isAdmin() && !seesAll(cls.id) ? `<p class="muted"><b>Showing only your subjects:</b> ${m.subjects.map(x => esc(x.name || x)).join(', ')}. Totals, averages and positions here count only these subjects.</p>` : '';
@@ -1713,7 +1856,7 @@ function viewResults() {
     <label>Sort by<select data-f="resSort">${optList(ui.resSort, [['rank', 'Position (best first)'], ['rankrev', 'Position (last first)'], ...SORT_OPTS])}</select></label>${findBox()}</div>
    <div class="row actions"><button data-act="print">🖨️ Print</button><button class="b-pdf" data-act="pdfResults">⬇ Download PDF</button><button class="b-xls" data-act="xlsxResults">⬇ Download Excel (.xlsx)</button><button class="ghost" data-act="csv">⬇ Download CSV</button>
     <span class="muted">PDF, Excel and CSV all have the same layout as the printed list below. They work even where printing is blocked.</span></div>
-   <div class="stats"><div class="stat t-sky">Learners with marks<b>${st.ranked} / ${st.enrolled}</b></div><div class="stat t-leaf">Passed (average ≥ ${pass}%)<b>${st.passed}</b></div><div class="stat t-coral">Failed<b>${st.failed}</b></div><div class="stat t-violet">Class success rate<b>${fmt(st.success)}%</b></div><div class="stat t-sun">Class average<b>${fmt(st.mean)}%</b></div></div>
+   <div class="stats"><div class="stat t-sky">Learners ranked<b>${st.ranked} / ${st.enrolled}</b></div><div class="stat t-leaf">Passed (average ≥ ${pass}%)<b>${st.passed}</b></div><div class="stat t-coral">Failed<b>${st.failed}</b></div><div class="stat t-violet">Class success rate<b>${fmt(st.success)}%</b></div><div class="stat t-sun">Class average<b>${fmt(st.mean)}%</b></div></div>
    ${m.note ? `<div class="logoprompt">⚠ ${esc(m.note)}</div>` : ''}
    <div class="bars"><h3>Average by subject <small>the line marks the ${pass}% pass mark</small></h3>${bars}</div>
    ${incomplete ? '<p class="muted">* A star on screen means some marks for that subject are not entered yet, so the figure only counts the marks that exist (stars do not print).</p>' : ''}
@@ -1723,6 +1866,7 @@ function viewResults() {
    <table><colgroup><col class="c-rank"><col class="c-name">${m.subjects.map(() => '<col>').join('')}<col class="c-tot"><col class="c-avg"></colgroup><thead><tr><th colspan="2" class="nm" style="vertical-align:bottom">Subjects</th>${m.subjects.map(s => `<th class="rot"><span>${esc(s)}</span></th>`).join('')}<th class="rot"><span>Total</span></th><th class="rot"><span>Avg</span></th></tr>
    <tr class="mx"><td class="nm">Rank</td><td class="nm">Maxima</td>${m.maxima.map(v => `<td>${v}</td>`).join('')}<td>${m.maxTotal}</td><td>%</td></tr></thead>
    <tbody>${rows || `<tr><td colspan="${n + 4}">No learners or marks yet.</td></tr>`}</tbody><tfoot>${foot}</tfoot></table>
+   ${m.legend ? `<p class="legend" style="margin:6px 2px 0;font-size:11px;white-space:pre-wrap">${esc(m.legend)}</p>` : ''}
    <div class="done">${esc(m.done[0])}<br>${esc(m.done[1])}</div>${m.note ? `<div class="done" style="margin-top:8px;font-style:italic">${esc(m.note)}</div>` : ''}</div>`;
 }
 
@@ -1734,8 +1878,8 @@ function rankCtx(studs, cls, scope, term) {
   cr.list.forEach(x => { if (x.pos !== null) m[x.st.id] = x.pos; });
   return { m, n: cr.stats.ranked, cr, open: cr.stats.rankingOpen };
 }
-const rk = (c, id) => c.m[id] === undefined ? (c.open === false || c.cr.list.some(x => x.st.id === id && x.sum.counted > 0 && x.sum.totalMax === 0) ? '-' : '') : c.m[id];
-const cRank = (c, id, span) => c.m[id] !== undefined ? cNum(c.m[id], span) : cT(c.open === false || c.cr.list.some(x => x.st.id === id && x.sum.counted > 0 && x.sum.totalMax === 0) ? '-' : '', span);
+const rk = (c, id) => c.m[id] === undefined ? (c.open === false || c.cr.list.some(x => x.st.id === id && (x.sum.absent || (x.sum.counted > 0 && x.sum.totalMax === 0))) ? '-' : '') : c.m[id];
+const cRank = (c, id, span) => c.m[id] !== undefined ? cNum(c.m[id], span) : cT(c.open === false || c.cr.list.some(x => x.st.id === id && (x.sum.absent || (x.sum.counted > 0 && x.sum.totalMax === 0))) ? '-' : '', span);
 const cStar = (c, inc) => (inc && c.pct) ? { t: c.t + ' *', span: c.span } : c;
 function cardNote(m) {
   const p = [];
@@ -1768,7 +1912,7 @@ function cardModel(x, cls, scope, term, ctx) {
     bold = 7;
     sums = [
       [cT('Total'), mxMid === mxCat ? cNum(mxMid) : cT(r1(mxMid) + ' / ' + r1(mxCat)), midE ? cNum(mid) : (midS ? cT('-') : cT('')), catE ? cNum(cat) : (catS ? cT('-') : cT('')), cNum(mxEx), exE ? cNum(ex) : (exS ? cT('-') : cT('')), s.counted ? (s.totalMax > 0 ? cNum(s.totalMax) : cT('-')) : cT(''), s.counted ? (s.totalMax > 0 ? cNum(s.total) : cT('-')) : cT('')],
-      [cT('Average', 2), midE ? cStar(cPct(mid / midE * 100), midE < mxMid - 1e-9) : (midS ? cT('-') : cT('')), catE ? cStar(cPct(cat / catE * 100), catE < mxCat - 1e-9) : (catS ? cT('-') : cT('')), s.avg === null ? (s.counted && s.totalMax === 0 ? cT('-', 4) : cT('', 4)) : cStar(cPct(s.avg, 4), !s.complete)],
+      [cT('Average', 2), midS ? cT('-') : midE ? cStar(cPct(mid / midE * 100), midE < mxMid - 1e-9) : cT(''), catS ? cT('-') : catE ? cStar(cPct(cat / catE * 100), catE < mxCat - 1e-9) : cT(''), s.avg === null ? (s.absent || (s.counted && s.totalMax === 0) ? cT('-', 4) : cT('', 4)) : cStar(cPct(s.avg, 4), !s.complete)],
       [cT('Rank of: ' + ctx.main.n, 2), cRank(ctx.mid, st.id), cRank(ctx.cat, st.id), cRank(ctx.main, st.id, 4)]
     ];
   } else if (scope === 'year') {
@@ -1796,11 +1940,11 @@ function cardModel(x, cls, scope, term, ctx) {
     const tot = [cT('TOTAL'), mx1m === mx1c ? cNum(mx1m) : cT(r1(mx1m) + ' / ' + r1(mx1c))];
     P.forEach((p, i) => tot.push(p.midE ? cNum(p.mid) : cT(''), p.catE ? cNum(p.cat) : cT(''), cNum(p.mxEx), p.exE ? cNum(p.ex) : cT(''), ts[i].counted ? (ts[i].totalMax > 0 ? cNum(ts[i].totalMax) : cT('-')) : cT(''), ts[i].counted ? (ts[i].totalMax > 0 ? cNum(ts[i].total) : cT('-')) : cT('')));
     // Annual maximum must match the maximum marks represented by the annual marks gained, not Term 1's CAT + midterm maximum.
-    tot.push(s.counted ? (aM > 0 ? cNum(aM) : cT('-')) : cT(''), s.counted ? (aM > 0 ? cNum(aG) : cT('-')) : cT(''), s.counted ? (s.avg === null ? (aM === 0 ? cT('-') : cT('')) : cStar(cPct(s.avg), !s.complete)) : cT(''));
+    tot.push(s.counted ? (aM > 0 ? cNum(aM) : cT('-')) : cT(''), s.counted ? (aM > 0 ? cNum(aG) : cT('-')) : cT(''), s.counted ? (s.avg === null ? (s.absent || aM === 0 ? cT('-') : cT('')) : cStar(cPct(s.avg), !s.complete)) : cT(''));
     const pos = (c, span) => cT(String(rk(c, st.id)) + ' / ' + (c.n || ctx.N), span);
     ysums = [
       { k: 'tot', cells: tot },
-      { k: 'pct', cells: [cT('%'), ...ts.map((v, i) => v.avg === null && v.counted && v.totalMax === 0 ? cT('-', i === 0 ? 7 : 6) : cStar(cPct(v.avg, i === 0 ? 7 : 6), !v.complete)), s.avg === null && s.counted && aM === 0 ? cT('-', 3) : cStar(cPct(s.avg, 3), !s.complete)] },
+      { k: 'pct', cells: [cT('%'), ...ts.map((v, i) => v.avg === null && (v.absent || (v.counted && v.totalMax === 0)) ? cT('-', i === 0 ? 7 : 6) : cStar(cPct(v.avg, i === 0 ? 7 : 6), !v.complete)), s.avg === null && (s.absent || (s.counted && aM === 0)) ? cT('-', 3) : cStar(cPct(s.avg, 3), !s.complete)] },
       { k: 'pos', cells: [cT('Position'), pos(ctx.t[0], 7), pos(ctx.t[1], 6), pos(ctx.t[2], 6), pos(ctx.main, 3)] },
       { k: 'obs', cells: [] },
       { k: 'sigT', cells: [cT("Teacher's signature"), cT('', 7), cT('', 6), cT('', 6), cT('', 3)] },
@@ -1813,7 +1957,7 @@ function cardModel(x, cls, scope, term, ctx) {
     rows = s.rows.map(r => { const m = (marks[r.subj.id] || {})[term] || {}; return [cT(nm(r)), cNum(+smax(r.subj, term)[scope] || 0), cMarkStatus(m, scope, smax(r.subj, term)[scope]), r.has ? (r.pct === null ? cT('-') : cPct(r.pct)) : cT('')]; });
     sums = [
       [cT('Total'), cNum(mxAll), s.counted ? (s.totalMax > 0 ? cNum(s.total) : cT('-')) : cT(''), cT('')],
-      [cT('Average', 2), cStar(cPct(s.avg, 2), !s.complete)],
+      [cT('Average', 2), s.absent ? cT('-', 2) : cStar(cPct(s.avg, 2), !s.complete)],
       [cT('Rank of: ' + ctx.main.n, 2), cRank(ctx.main, st.id, 2)]
     ];
   }
@@ -1883,7 +2027,8 @@ function sortLearners(list, mode) {
   if (mode === 'name') return l.sort(nm);
   if (mode === 'namez') return l.sort((a, b) => nm(b, a));
   const has = l.filter(x => x.pos !== null).sort((a, b) => (a.pos - b.pos) || nm(a, b));
-  const no = l.filter(x => x.pos === null).sort(nm);
+  const away = x => (x.sum && x.sum.absent) ? 1 : 0;
+  const no = l.filter(x => x.pos === null).sort((a, b) => away(a) - away(b) || nm(a, b));
   if (mode === 'rankrev') has.reverse();
   return has.concat(no);
 }
@@ -1902,7 +2047,7 @@ function cardsSelection() {
   const keep = x => fl === 'pass' ? (x.sum.avg !== null && x.sum.avg + 1e-9 >= pass)
     : fl === 'fail' ? (x.sum.avg !== null && x.sum.avg + 1e-9 < pass)
     : fl === 'incomplete' ? !x.sum.complete
-    : fl === 'nomarks' ? x.sum.avg === null : true;
+    : fl === 'nomarks' ? x.sum.avg === null && !x.sum.absent : true;
   const all = ctx.main.cr.list;
   const chosen = ui.rcStudent === 'all' ? sortLearners(all.filter(keep), ui.rcSort) : all.filter(x => x.st.id === ui.rcStudent);
   const q = (ui.q.cards || '').trim().toLowerCase();
@@ -2294,7 +2439,7 @@ function textW(str, font, size) {
   const f = PDF_FONTS[font]; _mctx.font = f[1] + '100px ' + f[0];
   return _mctx.measureText(String(str)).width * size / 100;
 }
-const CP1252 = { '–': 0x96, '—': 0x97, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '…': 0x85, '•': 0x95, '€': 0x80 };
+const CP1252 = { '†': 0x86, '‡': 0x87, '–': 0x96, '—': 0x97, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '…': 0x85, '•': 0x95, '€': 0x80 };
 function pdfStr(s) {
   let o = '';
   for (const ch of String(s)) {
@@ -2523,7 +2668,7 @@ async function makeYearPDF(models, paper) {
 
 function drawResultsPDF(doc, rm) {
   const PW = 595.28, PH = 841.89, M = 28, W = PW - 2 * M, n = rm.subjects.length;
-  const rankW = 24, totW = 40, avgW = 38, hdrBlock = 54, hdrH = 82, footN = 3, doneH = 46 + (rm.note ? 28 : 0);
+  const rankW = 24, totW = 40, avgW = 38, hdrBlock = 54, hdrH = 82, footN = 3, doneH = 46 + (rm.note ? 28 : 0) + (rm.legend ? 30 : 0);
   const subjW = Math.max(16, Math.min(36, (W - rankW - totW - avgW - 120) / Math.max(1, n))), nameW = W - rankW - totW - avgW - subjW * n;
   const availAll = PH - 2 * M - hdrBlock - hdrH, total = rm.rows.length;
   let rowH = Math.min(15, (availAll - doneH) / (total + 1 + footN));
@@ -2553,12 +2698,14 @@ function drawResultsPDF(doc, rm) {
     y += rowH;
     rm.rows.slice(P.from, P.to).forEach(r => {
       cell(r.pos === null ? '' : String(r.pos), M, rankW); cell(r.name, xs[1], nameW, { align: 'l' });
-      r.cells.forEach((c, j) => cell(c ? String(c.n) : '', sx(j), subjW)); cell(r.total === null ? '' : String(r.total), xTot, totW); cell(r.avg === null ? '' : (typeof r.avg === 'number' ? r.avg.toFixed(1) + '%' : r.avg) + (r.inc ? ' *' : ''), xAvg, avgW, { font: 'HB' });
+      r.cells.forEach((c, j) => cell(c ? String(c.v !== undefined ? c.v : c.n) : '', sx(j), subjW)); cell(r.total === null ? '' : String(r.total), xTot, totW); cell(r.avg === null ? '' : (typeof r.avg === 'number' ? r.avg.toFixed(1) + '%' : r.avg) + (r.inc ? ' *' : ''), xAvg, avgW, { font: 'HB' });
       y += rowH;
     });
     if (P.last) {
-      const foot = (label, vals, all, fmtv) => { cell(label, M, rankW + nameW, { font: 'T', align: 'l' }); vals.forEach((v, j) => cell(fmtv(v), sx(j), subjW, { font: 'T' })); cell(fmtv(all), xTot, totW, { font: 'T' }); cell('', xAvg, avgW); y += rowH; };
-      foot('Total', rm.foot.total, rm.foot.grand, v => String(v)); foot('Success rate', rm.foot.success, rm.foot.successAll, ff); foot('Average', rm.foot.avg, rm.foot.avgAll, ff);
+      const foot = (label, vals, all, fmtv) => { cell(label, M, rankW + nameW, { align: 'l' }); vals.forEach((v, j) => cell(fmtv(v), sx(j), subjW)); cell(fmtv(all), xTot, totW); cell('', xAvg, avgW); y += rowH; };
+      foot('Total', rm.foot.total, rm.foot.grand, v => String(v)); const pc = v => ff(v) === '' ? '' : ff(v).replace('100.0', '100') + '%';
+      foot('Success rate', rm.foot.success, rm.foot.successAll, pc); foot('Average', rm.foot.avg, rm.foot.avgAll, pc);
+      if (rm.legend) { const ls = wrapText(rm.legend, 'H', 8, W); ls.forEach((ln, i) => pg.text(ln, M, y + 11 + i * 9.5, { font: 'H', size: 8 })); y += ls.length * 9.5 + 4; }
       pg.text(rm.done[0], M + W * 0.5, y + 24, { font: 'H', size: 9 }); pg.text(rm.done[1], M + W * 0.5, y + 38, { font: 'H', size: 9 });
       if (rm.note) wrapText(rm.note, 'TI', 8, W).forEach((ln, i) => pg.text(ln, M, y + 58 + i * 9.5, { font: 'TI', size: 8 }));
     }
@@ -2666,7 +2813,7 @@ function resultsWorkbook(rm) {
     mxL: S.get({ b: 1, sz: 10, h: 'left', border: 1 }), mx: S.get({ b: 1, sz: 10, h: 'right', border: 1 }),
     rank: S.get({ sz: 10, h: 'right', border: 1 }), name: S.get({ sz: 10, h: 'left', border: 1 }), num: S.get({ sz: 10, h: 'right', border: 1 }),
     avg: S.get({ b: 1, sz: 10, h: 'right', border: 1, fmt: '0.0"%"' }),
-    fl: S.get({ sz: 10, font: TNR, h: 'left', border: 1 }), fn: S.get({ sz: 10, font: TNR, h: 'right', border: 1 }), fd: S.get({ sz: 10, font: TNR, h: 'right', border: 1, fmt: '0.0' })
+    fl: S.get({ sz: 10, h: 'left', border: 1 }), fn: S.get({ sz: 10, h: 'right', border: 1 }), fd: S.get({ sz: 10, h: 'right', border: 1, fmt: '0.0"%"' })
   };
   for (let i = 0; i < 4; i++) { if (rm.left[i]) sh.put(1 + i, 1, rm.left[i], st.hd, 2); sh.put(1 + i, 3, rm.right[i] || '', st.hd, last - 2); sh.rh[1 + i] = 15; }
   sh.put(6, 1, 'Subjects', st.hdrL, 2); rm.subjects.forEach((s, j) => sh.put(6, 3 + j, s, st.hdr)); sh.put(6, 3 + n, 'Total', st.hdr); sh.put(6, 4 + n, 'Avg', st.hdr); sh.rh[6] = 96;
@@ -2674,11 +2821,12 @@ function resultsWorkbook(rm) {
   let r = 8;
   rm.rows.forEach(x => {
     sh.put(r, 1, x.pos === null ? null : x.pos, st.rank); sh.put(r, 2, x.name, st.name);
-    x.cells.forEach((c, j) => sh.put(r, 3 + j, c ? c.n : null, st.num));
+    x.cells.forEach((c, j) => sh.put(r, 3 + j, c ? (c.v !== undefined ? c.v : c.n) : null, st.num));
     sh.put(r, 3 + n, x.total, st.num); sh.put(r, 4 + n, x.inc ? (typeof x.avg === 'number' ? x.avg.toFixed(1) + '% *' : x.avg) : (typeof x.avg === 'number' ? x.avg : x.avg), st.avg); r++;
   });
   const foot = (label, vals, all, sty, sty2) => { sh.put(r, 1, label, st.fl, 2); vals.forEach((v, j) => sh.put(r, 3 + j, v === null || v === undefined ? null : r1(v), sty)); sh.put(r, 3 + n, all === null || all === undefined ? null : r1(all), sty); sh.put(r, 4 + n, null, st.fn); r++; };
   foot('Total', rm.foot.total, rm.foot.grand, st.fn); foot('Success rate', rm.foot.success, rm.foot.successAll, st.fd); foot('Average', rm.foot.avg, rm.foot.avgAll, st.fd);
+  if (rm.legend) { r++; sh.put(r, 1, rm.legend, S.get({ sz: 9, h: 'left', v: 'top', wrap: 1 }), last); sh.rh[r] = 30; }
   r++; sh.put(r, 3, rm.done[0], st.hd, last - 2); r++; sh.put(r, 3, rm.done[1], st.hd, last - 2);
   if (rm.note) { r += 2; sh.put(r, 1, rm.note, S.get({ i: 1, sz: 9, h: 'left', v: 'top', wrap: 1 }), last); sh.rh[r] = 28; }
   sh.cw[1] = 6; sh.cw[2] = 38; for (let j = 0; j < n; j++) sh.cw[3 + j] = 9; sh.cw[3 + n] = 9; sh.cw[4 + n] = 9;
@@ -2871,10 +3019,12 @@ function csvResults() {
   out.push(blank());
   out.push(['', 'Subjects', ...m.subjects, 'Total', 'Avg']);
   out.push(['Rank', 'Maxima', ...m.maxima, m.maxTotal, '%']);
-  m.rows.forEach(x => out.push([x.pos === null ? '' : x.pos, x.name, ...x.cells.map(c => c ? c.n : ''), x.total === null ? '' : x.total, x.avg === null ? '' : (typeof x.avg === 'number' ? x.avg.toFixed(1) + '%' : x.avg) + (x.inc ? ' *' : '')]));
+  m.rows.forEach(x => out.push([x.pos === null ? '' : x.pos, x.name, ...x.cells.map(c => c ? (c.v !== undefined ? c.v : c.n) : ''), x.total === null ? '' : x.total, x.avg === null ? '' : (typeof x.avg === 'number' ? x.avg.toFixed(1) + '%' : x.avg) + (x.inc ? ' *' : '')]));
   out.push(['', 'Total', ...m.foot.total, m.foot.grand, '']);
-  out.push(['', 'Success rate', ...m.foot.success.map(ff), ff(m.foot.successAll), '']);
-  out.push(['', 'Average', ...m.foot.avg.map(ff), ff(m.foot.avgAll), '']);
+  const pc = v => ff(v) === '' ? '' : ff(v).replace('100.0', '100') + '%';
+  out.push(['', 'Success rate', ...m.foot.success.map(pc), pc(m.foot.successAll), '']);
+  out.push(['', 'Average', ...m.foot.avg.map(pc), pc(m.foot.avgAll), '']);
+  if (m.legend) out.push(['', m.legend]);
   out.push(blank()); const d1 = blank(); d1[2] = m.done[0]; out.push(d1); const d2 = blank(); d2[2] = m.done[1]; out.push(d2);
   if (m.note) { out.push(blank()); const d3 = blank(); d3[0] = m.note; out.push(d3); }
   download('Class-results_' + tag() + '_' + m.scope + '.csv', '﻿' + out.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
@@ -3036,6 +3186,7 @@ document.addEventListener('click', async e => {
     case 'csv': csvResults(); break;
     case 'pdfResults': await exportResults('pdf'); break;
     case 'xlsxResults': await exportResults('xlsx'); break;
+    case 'printTeacherMarks': printTeacherMarks(); break;
     case 'pdfMarks': await exportMarks('pdf'); break;
     case 'pdfRoster': await exportRoster('pdf'); break;
     case 'csvRoster': await exportRoster('csv'); break;
